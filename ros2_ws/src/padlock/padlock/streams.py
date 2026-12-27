@@ -43,3 +43,8 @@ class StreamCheck:
             for key, count in self.count.items()
             if count < 3 or now - self.last[key][1] > 1.0
         ]
+
+
+def missing_camera_only(missing, dimensions, armed_seen):
+    """Negative readiness evidence: PX4 streams healthy, no camera and never armed."""
+    return set(missing) == {"image", "intrinsics"} and not dimensions and not armed_seen

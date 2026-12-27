@@ -227,7 +227,8 @@ def attempt(directory, case, gain, calibrate, fault):
             time.sleep(1)
         else:
             raise RuntimeError("world/model timeout")
-        start("camera", "ros2", "launch", "padlock", "camera.launch.py")
+        if fault != "bridge":
+            start("camera", "ros2", "launch", "padlock", "camera.launch.py")
         start(
             "clock",
             "ros2",
@@ -251,7 +252,26 @@ def attempt(directory, case, gain, calibrate, fault):
         )
         if spawn.wait(timeout=45):
             raise RuntimeError("spawn failed")
-        if start("streams", "ros2", "run", "padlock", "check_streams").wait(timeout=75):
+        stream_args = ["ros2", "run", "padlock", "check_streams"]
+        if fault == "bridge":
+            stream_args.append("--expect-missing-camera")
+        stream_status = start("streams", *stream_args).wait(timeout=75)
+        if fault == "bridge":
+            # No mission process is started in this diagnostic. The read-only
+            # checker requires healthy PX4 streams and zero camera receipts.
+            report = (directory / "streams.log").read_text(errors="replace")
+            result = {
+                "stream_exit": stream_status,
+                "camera_bridge_started": False,
+                "mission_started": False,
+                "passed": stream_status == 0
+                and "Missing camera diagnostic: passed=True" in report,
+            }
+            (directory / "bridge.json").write_text(json.dumps(result, indent=2))
+            if not result["passed"]:
+                raise RuntimeError("Missing-camera negative readiness not confirmed")
+            return
+        if stream_status:
             raise RuntimeError("stream check failed")
         if calibrate:
             proc = start(
@@ -309,7 +329,7 @@ def main():
     )
     parser.add_argument(
         "--fault",
-        choices=["missing", "stale", "wrong", "invalid", "telemetry"],
+        choices=["missing", "stale", "wrong", "invalid", "telemetry", "bridge"],
         default="missing",
     )
     parser.add_argument("--headless", action="store_true")
@@ -323,7 +343,9 @@ def main():
         parser.error("--batch requires suite")
     if args.fault == "telemetry" and args.case != "nominal_08":
         parser.error("Use nominal_08 for the dedicated telemetry-loss diagnostic")
-    if args.fault not in ("missing", "telemetry") and args.case not in [
+    if args.fault == "bridge" and args.case != "nominal_00":
+        parser.error("Use nominal_00 for the dedicated missing-camera diagnostic")
+    if args.fault not in ("missing", "telemetry", "bridge") and args.case not in [
         s.name for s in SCENARIOS if s.loss_phase
     ]:
         parser.error("Use a single interruption scenario for additional fault types")
@@ -387,7 +409,7 @@ def main():
             print(exc, file=sys.stderr)
             (trial / "failure.txt").write_text(str(exc))
             failed = True
-        if args.case != "calibrate" and args.fault != "telemetry":
+        if args.case != "calibrate" and args.fault not in ("telemetry", "bridge"):
             ticks, outcome = recorded(directory, case, gain, args.fault)
             row = score(
                 case, ticks, outcome, "baseline" if args.baseline else "feedback", True

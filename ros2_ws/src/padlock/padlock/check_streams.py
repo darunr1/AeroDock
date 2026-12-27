@@ -1,5 +1,6 @@
 """Read-only SITL smoke test. Never publishes vehicle commands."""
 
+import argparse
 from math import isfinite
 import os
 from time import monotonic
@@ -7,9 +8,10 @@ from time import monotonic
 import rclpy
 from px4_msgs.msg import VehicleLocalPosition, VehicleStatus
 from rclpy.qos import qos_profile_sensor_data
+from rclpy.utilities import remove_ros_args
 from sensor_msgs.msg import CameraInfo, Image
 
-from .streams import StreamCheck, valid_image, valid_position
+from .streams import StreamCheck, missing_camera_only, valid_image, valid_position
 
 
 def stamp_ns(msg):
@@ -17,12 +19,22 @@ def stamp_ns(msg):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--expect-missing-camera",
+        action="store_true",
+        help="Negative diagnostic only; never use this mode to approve arming.",
+    )
+    args = parser.parse_args(remove_ros_args()[1:])
     rclpy.init()
     node = rclpy.create_node("padlock_check_streams")
     check = StreamCheck()
     dimensions = {}
+    armed_seen = False
 
     def status(msg):
+        nonlocal armed_seen
+        armed_seen |= msg.arming_state == msg.ARMING_STATE_ARMED
         check.observe("status", msg.timestamp, not msg.failsafe, monotonic())
 
     def position(msg):
@@ -51,15 +63,24 @@ def main():
         while rclpy.ok() and monotonic() < deadline:
             rclpy.spin_once(node, timeout_sec=0.2)
             if (
-                not check.missing(monotonic())
+                not args.expect_missing_camera
+                and not check.missing(monotonic())
                 and dimensions["image"] == dimensions["intrinsics"]
             ):
                 node.get_logger().info(
                     f"PX4 and camera streams ready {dimensions['image']}"
                 )
                 return 0
+        missing = check.missing(monotonic())
+        if args.expect_missing_camera:
+            passed = rclpy.ok() and missing_camera_only(missing, dimensions, armed_seen)
+            node.get_logger().info(
+                f"Missing camera diagnostic: passed={passed}, missing={missing}, "
+                f"sizes={dimensions}, armed_seen={armed_seen}"
+            )
+            return int(not passed)
         node.get_logger().error(
-            f"Missing, stale or invalid streams {check.missing(monotonic())}, sizes {dimensions}"
+            f"Missing, stale or invalid streams {missing}, sizes {dimensions}"
         )
         return 1
     finally:

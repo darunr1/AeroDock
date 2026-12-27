@@ -1,6 +1,11 @@
 from types import SimpleNamespace
 
-from padlock.streams import StreamCheck, valid_image, valid_position
+from padlock.streams import (
+    StreamCheck,
+    missing_camera_only,
+    valid_image,
+    valid_position,
+)
 
 
 def test_all_streams_must_advance_and_remain_fresh():
@@ -24,3 +29,13 @@ def test_reject_truncated_image_and_invalid_estimate():
     assert valid_position(position)
     position.z = float("nan")
     assert not valid_position(position)
+
+
+def test_missing_bridge_requires_healthy_px4_no_camera_and_no_arming():
+    assert missing_camera_only(["image", "intrinsics"], {}, False)
+    assert not missing_camera_only(["status", "image", "intrinsics"], {}, False)
+    assert not missing_camera_only(
+        ["image", "intrinsics"], {"image": (640, 480)}, False
+    )
+    assert not missing_camera_only(["image", "intrinsics"], {}, True)
+    assert not missing_camera_only([], {}, False)

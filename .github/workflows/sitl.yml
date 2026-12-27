@@ -4,8 +4,13 @@ on:
     inputs:
       diagnostics:
         type: boolean
-        description: Only fly the two recordings and four fault diagnostics
+        description: Only fly the two recordings and additional fault diagnostics
         default: false
+  pull_request:
+    paths:
+      - scripts/doctor.py
+      - scripts/build_ros.sh
+      - .github/workflows/sitl.yml
   push:
     branches: [phase-2/sitl-validation]
     paths: [.github/workflows/sitl.yml]
@@ -158,6 +163,7 @@ jobs:
             xvfb-run -a python3 scripts/sitl.py descent_short --fault "$fault" --headless || status=1
           done
           xvfb-run -a python3 scripts/sitl.py nominal_08 --fault telemetry --headless || status=1
+          xvfb-run -a python3 scripts/sitl.py nominal_00 --fault bridge --headless || status=1
           exit "$status"
       - name: Encode onboard captures
         if: always()
