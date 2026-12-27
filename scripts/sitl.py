@@ -17,12 +17,13 @@ import xml.etree.ElementTree as ET
 from padlock.offline import SCENARIOS
 from padlock.mission import Config
 from padlock.benchmark import recorded, score, read
+from padlock.startup import cpu_groups, host_snapshot, process_command, release
 
 ROOT = Path(__file__).resolve().parents[1]
 PX4 = Path(os.environ.get("PX4_DIR", Path.home() / "PX4-Autopilot")).resolve()
 BUILD = PX4 / "build/px4_sitl_default"
 MODEL = "gz_x500_mono_cam_down"
-SOFTWARE_REAL_TIME_FACTOR = 0.55
+SOFTWARE_REAL_TIME_FACTOR = 0.50
 
 
 def output(*args):
@@ -30,13 +31,14 @@ def output(*args):
 
 
 @contextmanager
-def processes(directory):
+def processes(directory, groups):
     procs = []
+    (directory / "host-before.json").write_text(json.dumps(host_snapshot(), indent=2))
 
     def start(name, *args):
         with (directory / (name + ".log")).open("x") as log:
             p = subprocess.Popen(
-                args,
+                process_command(name, args, groups),
                 cwd=ROOT,
                 stdout=log,
                 stderr=subprocess.STDOUT,
@@ -66,6 +68,9 @@ def processes(directory):
             time.sleep(delay)
         for p in procs:
             p.wait(timeout=5)
+        (directory / "host-after.json").write_text(
+            json.dumps(host_snapshot(), indent=2)
+        )
 
 
 def interrupt_agent(directory, agent, mission):
@@ -170,6 +175,9 @@ def attempt(directory, case, gain, calibrate, fault):
         PX4_PARAM_COM_OF_LOSS_T="1.0",
         PX4_PARAM_COM_OBL_RC_ACT="4",
     )
+    groups = cpu_groups(
+        os.sched_getaffinity(0), os.getenv("PADLOCK_ISOLATE_CPUS") == "1"
+    )
     meta = dict(
         kind="calibration" if calibrate else "sitl",
         utc=datetime.now(timezone.utc).isoformat(),
@@ -183,6 +191,7 @@ def attempt(directory, case, gain, calibrate, fault):
         if os.getenv("LIBGL_ALWAYS_SOFTWARE") == "1"
         else None,
         cpu_count=os.cpu_count(),
+        process_cpu_groups=groups,
         rasterizer_threads=os.getenv("LP_NUM_THREADS"),
         gazebo=output("gz", "sim", "--versions"),
         models=output("git", "-C", PX4 / "Tools/simulation/gz", "rev-parse", "HEAD"),
@@ -205,7 +214,7 @@ def attempt(directory, case, gain, calibrate, fault):
     models = configure_gazebo(
         work, PX4 / "Tools/simulation/gz/models", meta["software_rendering"]
     )
-    with processes(directory) as start:
+    with processes(directory, groups) as start:
         if not calibrate:
             # Local ground station and tlog, with PX4 preflight checks intact.
             gcs = start(
@@ -245,6 +254,26 @@ def attempt(directory, case, gain, calibrate, fault):
             "-r",
             "/world/default/clock:=/clock",
         )
+        # Start the read-only readiness checker, recorder and controller as
+        # soon as the world is available. The controller collects settling
+        # evidence but cannot publish until the separate launch release.
+        if not calibrate:
+            streams = start("streams", "ros2", "run", "padlock", "check_streams")
+            truth = directory / "truth.csv"
+            logger = start("truth", sys.executable, "simulation/truth.py", truth)
+            mission = start(
+                "mission",
+                "ros2",
+                "run",
+                "padlock",
+                "sitl",
+                case.name,
+                directory,
+                "--gain",
+                str(gain),
+                "--fault",
+                "missing" if fault == "telemetry" else fault,
+            )
         east, north = (8, 8) if calibrate else (-case.start_e, -case.start_n)
         spawn = start(
             "spawn",
@@ -257,7 +286,9 @@ def attempt(directory, case, gain, calibrate, fault):
         )
         if spawn.wait(timeout=45):
             raise RuntimeError("spawn failed")
-        if start("streams", "ros2", "run", "padlock", "check_streams").wait(timeout=75):
+        if calibrate:
+            streams = start("streams", "ros2", "run", "padlock", "check_streams")
+        if streams.wait(timeout=75):
             raise RuntimeError("stream check failed")
         if calibrate:
             proc = start(
@@ -272,28 +303,24 @@ def attempt(directory, case, gain, calibrate, fault):
             return
         if gcs.poll() is not None:
             raise RuntimeError("MAVProxy exited before preflight. Inspect gcs.log")
-        truth = directory / "truth.csv"
-        logger = start("truth", sys.executable, "simulation/truth.py", truth)
+        initial_truth = truth.stat().st_size if truth.exists() else 0
         for _ in range(100):
-            if truth.exists() and truth.stat().st_size > 100:
-                break
             if logger.poll() is not None:
                 raise RuntimeError("truth sink exited")
+            if truth.exists() and truth.stat().st_size > max(100, initial_truth):
+                break
             time.sleep(0.1)
         else:
             raise RuntimeError("missing Gazebo evaluation poses")
-        mission = start(
-            "mission",
-            "ros2",
-            "run",
-            "padlock",
-            "sitl",
-            case.name,
+        if mission.poll() is not None:
+            raise RuntimeError("mission exited before launch release")
+        release(
             directory,
-            "--gain",
-            str(gain),
-            "--fault",
-            "missing" if fault == "telemetry" else fault,
+            ns,
+            pad_spawned=True,
+            streams_passed=True,
+            truth_receiving=True,
+            gcs_running=gcs.poll() is None,
         )
         if fault == "telemetry":
             return interrupt_agent(directory, agent, mission)

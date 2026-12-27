@@ -1,0 +1,31 @@
+controller,scenario,group,outcome,reason,passed,landing_success,confirmed,touchdown_error_m,duration_s,valid_ticks,guided_ticks,invalid_descent_ticks,injected_ticks,recovery_seen
+feedback,nominal_00,nominal,COMPLETE,,True,True,True,0.02863612640101437,26.728,167,167,0,0,False
+feedback,nominal_01,nominal,COMPLETE,,True,True,True,0.023879236884318547,31.304,240,240,0,0,False
+feedback,nominal_02,nominal,COMPLETE,,True,True,True,0.008527859693732051,28.964,235,236,0,0,False
+feedback,nominal_03,nominal,COMPLETE,,True,True,True,0.019585847540891158,30.732,238,238,0,0,False
+feedback,nominal_04,nominal,COMPLETE,,True,True,True,0.001787787506334123,30.212,242,242,0,0,False
+feedback,nominal_05,nominal,COMPLETE,,True,True,True,0.014245576682453845,30.316,247,247,0,0,False
+feedback,nominal_06,nominal,COMPLETE,,True,True,True,0.00854993295651519,30.368,241,241,0,0,False
+feedback,nominal_07,nominal,COMPLETE,,True,True,True,0.008580741443936838,31.252,245,245,0,0,False
+feedback,nominal_08,nominal,COMPLETE,,True,True,True,0.004576695634415341,30.76,253,253,0,0,False
+feedback,nominal_09,nominal,COMPLETE,,True,True,True,0.026172487455570947,29.9,242,242,0,0,False
+feedback,align_short,fault,COMPLETE,,True,True,True,0.0014051932968837625,31.304,243,250,0,7,True
+feedback,align_long,fault,COMPLETE,,True,True,True,0.018403308398026643,32.292,255,275,0,20,True
+feedback,descent_short,fault,COMPLETE,,True,True,True,0.02017598431644663,30.552,249,254,0,5,True
+feedback,descent_long,fault,COMPLETE,,True,True,True,0.03624471198665053,31.72,255,284,0,29,True
+feedback,descent_timeout,fault,ABORT,supervisor abort,True,False,True,0.06510003441809087,27.352,81,121,0,58,True
+baseline,nominal_00,nominal,COMPLETE,,True,True,True,0.02403665437127198,28.392,210,210,0,0,False
+baseline,nominal_01,nominal,FAILED,mission exited without landing confirmation (Gazebo clock lost),False,False,False,,5.488,0,0,0,0,False
+baseline,nominal_02,nominal,ABORT,supervisor abort,False,False,True,20.699632615508914,23.92,0,97,0,0,False
+baseline,nominal_03,nominal,COMPLETE,,True,True,True,0.048966917910932224,37.128,271,272,0,0,False
+baseline,nominal_04,nominal,COMPLETE,,True,True,True,0.052760983387336625,30.056,239,241,0,0,False
+baseline,nominal_05,nominal,FAILED,mission exited without landing confirmation (wall stall),False,False,False,,13.468,5,5,0,0,False
+baseline,nominal_06,nominal,COMPLETE,,True,True,True,0.017190950612456662,31.304,273,277,0,0,False
+baseline,nominal_07,nominal,COMPLETE,,True,True,True,0.0466393808585154,29.848,244,248,0,0,False
+baseline,nominal_08,nominal,COMPLETE,,True,True,True,0.019479412317661992,30.844,249,253,0,0,False
+baseline,nominal_09,nominal,ABORT,supervisor abort,False,False,True,3.264838373143768,32.864,0,97,0,0,False
+baseline,align_short,fault,COMPLETE,,True,True,True,0.017556471652945944,29.38,225,232,0,7,True
+baseline,align_long,fault,COMPLETE,,True,True,True,0.011998637701077779,30.732,231,251,0,20,True
+baseline,descent_short,fault,COMPLETE,,True,True,True,0.017114490345793307,29.38,231,236,0,5,True
+baseline,descent_long,fault,COMPLETE,,True,True,True,0.020201470222197523,32.892,261,290,0,29,True
+baseline,descent_timeout,fault,ABORT,supervisor abort,True,False,True,0.05641888185399038,26.624,64,105,0,58,True

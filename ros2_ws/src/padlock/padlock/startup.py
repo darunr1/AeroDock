@@ -1,0 +1,77 @@
+"""Simulation startup synchronization and hosted process placement.
+
+Neither launch readiness nor CPU affinity substitutes for PX4/camera health.
+"""
+
+import json
+from pathlib import Path
+
+GATE = "startup-ready.json"
+GATE_FIELDS = ("pad_spawned", "streams_passed", "truth_receiving", "gcs_running")
+CONTROL_PROCESSES = frozenset(("mission", "clock", "agent", "streams"))
+
+
+def release(directory, namespace, **checks):
+    """Publish only after every independent prerequisite succeeds, atomically."""
+    if set(checks) != set(GATE_FIELDS) or any(
+        checks[k] is not True for k in GATE_FIELDS
+    ):
+        raise RuntimeError("Unmet launch prerequisites; refusing flight release")
+    path = Path(directory) / GATE
+    if path.exists():
+        raise RuntimeError("Unexpected previous launch release")
+    pending = path.with_suffix(".pending")
+    with pending.open("x") as f:
+        json.dump({"namespace": namespace, **checks}, f)
+    pending.rename(path)
+
+
+def released(directory, namespace):
+    """Only the correct attempt's completed readiness record permits startup."""
+    try:
+        data = json.loads((Path(directory) / GATE).read_text())
+    except (OSError, ValueError):
+        return False
+    return (
+        isinstance(data, dict)
+        and set(data) == {"namespace", *GATE_FIELDS}
+        and data["namespace"] == namespace
+        and all(data[k] is True for k in GATE_FIELDS)
+    )
+
+
+def cpu_groups(allowed, isolate):
+    """Reserve a core for ROS control/clock/DDS; leave other cores for SITL."""
+    cpus = sorted(set(allowed))
+    if not isolate or len(cpus) < 4:
+        return {}
+    return {"control": cpus[-1:], "simulation": cpus[:-1]}
+
+
+def process_command(name, args, groups):
+    """Use taskset's exec so PID/process-group identity and cleanup stay intact."""
+    if not groups:
+        return list(args)
+    group = "control" if name in CONTROL_PROCESSES else "simulation"
+    return ["taskset", "-c", ",".join(map(str, groups[group])), *args]
+
+
+def host_snapshot():
+    """Collect lightweight Linux scheduler/cgroup evidence without modifying it."""
+    files = (
+        "/proc/stat",
+        "/proc/loadavg",
+        "/proc/pressure/cpu",
+        "/proc/pressure/io",
+        "/sys/fs/cgroup/cpu.stat",
+        "/sys/fs/cgroup/cpu.pressure",
+        "/sys/fs/cgroup/cpu.max",
+    )
+    snapshot = {}
+    for name in files:
+        try:
+            body = Path(name).read_text()
+            snapshot[name] = body.splitlines()[0] if name == "/proc/stat" else body
+        except OSError:
+            snapshot[name] = None
+    return snapshot

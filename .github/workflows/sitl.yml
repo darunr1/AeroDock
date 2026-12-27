@@ -35,7 +35,8 @@ jobs:
       CAMPAIGN: ${{ matrix.campaign }}
       BATCH: ${{ matrix.batch }}
       LIBGL_ALWAYS_SOFTWARE: "1"
-      LP_NUM_THREADS: "2"
+      LP_NUM_THREADS: "1"
+      PADLOCK_ISOLATE_CPUS: "1"
       OPENBLAS_NUM_THREADS: "1"
       OMP_NUM_THREADS: "1"
       CMAKE_BUILD_PARALLEL_LEVEL: "3"
@@ -138,7 +139,7 @@ jobs:
           log, = pathlib.Path("results/sitl").glob("*/nominal_01/ticks.csv")
           with log.open() as f:
               requests = [r for r in csv.DictReader(f) if r["request"] == "arm"]
-          assert requests and all(r["preflight"] == r["settled"] == r["camera_ready"] == "1" for r in requests)
+          assert requests and all(r["preflight"] == r["settled"] == r["camera_ready"] == r["launch_released"] == "1" for r in requests)
           PY
       - name: Record recovery
         if: env.CAMPAIGN == 'diagnostics'
