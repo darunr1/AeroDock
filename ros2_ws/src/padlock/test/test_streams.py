@@ -42,3 +42,19 @@ def test_duplicates_cannot_count_or_refresh_and_regression_cannot_lower_stamp():
     assert "position" not in c.missing(2.3)
     c.observe("position", 6, False, 2.4)
     assert "position" in c.missing(2.4)
+
+
+def test_px4_two_hz_status_wall_deadline_is_not_relaxed_for_slow_simulation():
+    from padlock.startup import PX4_STATUS_SIM_PERIOD_S, SOFTWARE_REAL_TIME_FACTOR
+
+    slow = StreamCheck()
+    healthy = StreamCheck()
+    slow_interval = PX4_STATUS_SIM_PERIOD_S / 0.5 + 0.01
+    healthy_interval = PX4_STATUS_SIM_PERIOD_S / SOFTWARE_REAL_TIME_FACTOR + 0.01
+    for n in range(1, 4):
+        slow.observe("status", n, True, n * slow_interval)
+        healthy.observe("status", n, True, n * healthy_interval)
+    assert "status" in slow.missing(3 * slow_interval)
+    assert "status" not in healthy.missing(3 * healthy_interval)
+    assert slow.diagnostics(3 * slow_interval)["status"]["consecutive"] == 1
+    assert slow.diagnostics(3 * slow_interval)["status"]["last_interval_s"] > 1

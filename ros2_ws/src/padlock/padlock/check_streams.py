@@ -56,11 +56,13 @@ def main():
                 and dimensions["image"] == dimensions["intrinsics"]
             ):
                 node.get_logger().info(
-                    f"PX4 and camera streams ready {dimensions['image']}"
+                    f"PX4 and camera streams ready {dimensions['image']}; "
+                    f"freshness {check.diagnostics(monotonic())}"
                 )
                 return 0
         node.get_logger().error(
-            f"Missing, stale or invalid streams {check.missing(monotonic())}, sizes {dimensions}"
+            f"Missing, stale or invalid streams {check.missing(monotonic())}, sizes {dimensions}; "
+            f"freshness {check.diagnostics(monotonic())}"
         )
         return 1
     finally:
