@@ -72,7 +72,8 @@ def main():
                 and dimensions["image"] == dimensions["intrinsics"]
             ):
                 node.get_logger().info(
-                    f"PX4 and camera streams ready {dimensions['image']}"
+                    f"PX4 and camera streams ready {dimensions['image']}; "
+                    f"freshness {check.diagnostics(monotonic())}"
                 )
                 return 0
         missing = check.missing(monotonic())
@@ -80,11 +81,13 @@ def main():
             passed = rclpy.ok() and missing_camera_only(missing, dimensions, armed_seen)
             node.get_logger().info(
                 f"Missing camera diagnostic: passed={passed}, missing={missing}, "
-                f"sizes={dimensions}, armed_seen={armed_seen}"
+                f"sizes={dimensions}, armed_seen={armed_seen}; "
+                f"freshness {check.diagnostics(monotonic())}"
             )
             return int(not passed)
         node.get_logger().error(
-            f"Missing, stale or invalid streams {missing}, sizes {dimensions}"
+            f"Missing, stale or invalid streams {missing}, sizes {dimensions}; "
+            f"freshness {check.diagnostics(monotonic())}"
         )
         return 1
     finally:

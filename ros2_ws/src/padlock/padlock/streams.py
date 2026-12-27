@@ -2,6 +2,8 @@
 
 from math import isfinite
 
+STREAM_FRESHNESS_WALL_S = 1.0
+
 
 def valid_position(msg):
     return (
@@ -25,6 +27,7 @@ class StreamCheck:
 
     def __init__(self):
         self.last = {}
+        self.intervals = {}
         self.count = dict.fromkeys(("status", "position", "image", "intrinsics"), 0)
 
     def observe(self, name, stamp, valid, now):
@@ -39,7 +42,9 @@ class StreamCheck:
             # Repeated valid publications are not independent samples. They
             # neither add to the advancing-sample count nor refresh freshness.
             return
-        if now - arrival > 1.0:
+        if previous > 0:
+            self.intervals[name] = now - arrival
+        if now - arrival > STREAM_FRESHNESS_WALL_S:
             self.count[name] = 1
         else:
             self.count[name] += 1
@@ -49,8 +54,19 @@ class StreamCheck:
         return [
             key
             for key, count in self.count.items()
-            if count < 3 or now - self.last[key][1] > 1.0
+            if count < 3 or now - self.last[key][1] > STREAM_FRESHNESS_WALL_S
         ]
+
+    def diagnostics(self, now):
+        """Report advancing sample counts and wall intervals without changing gates."""
+        return {
+            key: {
+                "consecutive": count,
+                "last_interval_s": self.intervals.get(key),
+                "age_s": now - self.last[key][1] if key in self.last else None,
+            }
+            for key, count in self.count.items()
+        }
 
 
 def missing_camera_only(missing, dimensions, armed_seen):

@@ -35,7 +35,7 @@ jobs:
       CAMPAIGN: ${{ matrix.campaign }}
       BATCH: ${{ matrix.batch }}
       LIBGL_ALWAYS_SOFTWARE: "1"
-      LP_NUM_THREADS: "1"
+      LP_NUM_THREADS: "2"
       PADLOCK_ISOLATE_CPUS: "1"
       OPENBLAS_NUM_THREADS: "1"
       OMP_NUM_THREADS: "1"

@@ -17,13 +17,19 @@ import xml.etree.ElementTree as ET
 from padlock.offline import SCENARIOS
 from padlock.mission import Config
 from padlock.benchmark import recorded, score, read
-from padlock.startup import cpu_groups, host_snapshot, process_command, release
+from padlock.startup import (
+    SOFTWARE_REAL_TIME_FACTOR,
+    cpu_groups,
+    host_snapshot,
+    process_command,
+    release,
+    validate_software_pacing,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 PX4 = Path(os.environ.get("PX4_DIR", Path.home() / "PX4-Autopilot")).resolve()
 BUILD = PX4 / "build/px4_sitl_default"
 MODEL = "gz_x500_mono_cam_down"
-SOFTWARE_REAL_TIME_FACTOR = 0.50
 
 
 def output(*args):
@@ -127,6 +133,7 @@ def configure_gazebo(work, models, software):
     shutil.copyfile(BUILD / "rootfs/gz_env.sh", env)
     if not software:
         return models
+    validate_software_pacing(SOFTWARE_REAL_TIME_FACTOR)
     # Software rasterization shares cores with PX4 and ROS on the hosted VM.
     # Keep the stock optics and mount, and read the resulting CameraInfo.
     camera = ET.parse(models / "mono_cam/model.sdf")

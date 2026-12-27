@@ -4,7 +4,26 @@ Neither launch readiness nor CPU affinity substitutes for PX4/camera health.
 """
 
 import json
+from math import isfinite
 from pathlib import Path
+
+from .streams import STREAM_FRESHNESS_WALL_S
+
+# Pinned PX4 Commander.cpp publishes vehicle_status at 2 Hz in simulation
+# time, or immediately when changed. The smoke gate measures wall time.
+PX4_STATUS_SIM_PERIOD_S = 0.5
+SOFTWARE_REAL_TIME_FACTOR = 0.60
+
+
+def validate_software_pacing(rtf):
+    """Leave at least 10% of the existing wall freshness budget for jitter."""
+    if (
+        not isfinite(rtf)
+        or rtf <= 0
+        or PX4_STATUS_SIM_PERIOD_S / rtf > 0.9 * STREAM_FRESHNESS_WALL_S
+    ):
+        raise ValueError("Software RTF leaves insufficient PX4 status freshness margin")
+
 
 GATE = "startup-ready.json"
 GATE_FIELDS = ("pad_spawned", "streams_passed", "truth_receiving", "gcs_running")

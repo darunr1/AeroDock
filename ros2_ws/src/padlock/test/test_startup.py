@@ -62,3 +62,12 @@ def test_taskset_child_uses_exact_affinity():
             json.loads(subprocess.check_output(process_command(name, command, groups)))
             == groups[group]
         )
+
+
+def test_software_pacing_preserves_wall_status_freshness_margin():
+    from padlock.startup import SOFTWARE_REAL_TIME_FACTOR, validate_software_pacing
+
+    validate_software_pacing(SOFTWARE_REAL_TIME_FACTOR)
+    for rtf in (0.50, 0.55, 0.0, -1.0, float("nan")):
+        with pytest.raises(ValueError):
+            validate_software_pacing(rtf)
