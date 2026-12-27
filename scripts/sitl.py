@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PX4 = Path(os.environ.get("PX4_DIR", Path.home() / "PX4-Autopilot")).resolve()
 BUILD = PX4 / "build/px4_sitl_default"
 MODEL = "gz_x500_mono_cam_down"
+SOFTWARE_REAL_TIME_FACTOR = 0.55
 
 
 def output(*args):
@@ -134,7 +135,7 @@ def configure_gazebo(work, models, software):
     shutil.copyfile(models / "mono_cam/model.config", work / "mono_cam/model.config")
     camera.write(work / "mono_cam/model.sdf")
     world = ET.parse(models.parent / "worlds/default.sdf")
-    world.find(".//physics/real_time_factor").text = "0.6"
+    world.find(".//physics/real_time_factor").text = str(SOFTWARE_REAL_TIME_FACTOR)
     world.write(work / "default.sdf")
     config = ET.parse(PX4 / "src/modules/simulation/gz_bridge/server.config")
     plugins = config.find("plugins")
@@ -178,6 +179,11 @@ def attempt(directory, case, gain, calibrate, fault):
         namespace=ns,
         fault=fault,
         software_rendering=os.getenv("LIBGL_ALWAYS_SOFTWARE") == "1",
+        software_target_rtf=SOFTWARE_REAL_TIME_FACTOR
+        if os.getenv("LIBGL_ALWAYS_SOFTWARE") == "1"
+        else None,
+        cpu_count=os.cpu_count(),
+        rasterizer_threads=os.getenv("LP_NUM_THREADS"),
         gazebo=output("gz", "sim", "--versions"),
         models=output("git", "-C", PX4 / "Tools/simulation/gz", "rev-parse", "HEAD"),
         messages=output(

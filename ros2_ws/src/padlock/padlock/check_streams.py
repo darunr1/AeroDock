@@ -6,7 +6,7 @@ from time import monotonic
 
 import rclpy
 from px4_msgs.msg import VehicleLocalPosition, VehicleStatus
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import CameraInfo, Image
 
 from .streams import StreamCheck, valid_image, valid_position
@@ -39,13 +39,14 @@ def main():
 
     prefix = os.getenv("PX4_UXRCE_DDS_NS", "").strip("/")
     base = ("/" + prefix if prefix else "") + "/fmu/out/"
+    latest = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
     for message, topic, callback in (
         (VehicleStatus, base + "vehicle_status_v1", status),
         (VehicleLocalPosition, base + "vehicle_local_position", position),
         (Image, "/padlock/image", image),
         (CameraInfo, "/padlock/camera_info", info),
     ):
-        node.create_subscription(message, topic, callback, qos_profile_sensor_data)
+        node.create_subscription(message, topic, callback, latest)
     try:
         deadline = monotonic() + 60.0
         while rclpy.ok() and monotonic() < deadline:

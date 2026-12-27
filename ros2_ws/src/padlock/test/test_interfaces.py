@@ -69,9 +69,11 @@ def test_latest_stream_and_camera_duplicate_regression():
     adapter = Adapter.__new__(Adapter)
     adapter.frames, adapter.cached, adapter.last_image = [], (None, None), 0
     adapter.data, adapter.bad = {}, set()
-    image = Image()
+    image = Image(width=4, height=4, encoding="mono8", step=4, data=bytes(16))
     image.header.stamp.sec = 10
-    info = CameraInfo()
+    info = CameraInfo(
+        width=4, height=4, k=[2.0, 0.0, 2.0, 0.0, 2.0, 2.0, 0.0, 0.0, 1.0]
+    )
     adapter.data["info"] = (10_000_000_000, info, 20.0)
     adapter.image(image)
     adapter.image(image)
@@ -84,7 +86,13 @@ def test_latest_stream_and_camera_duplicate_regression():
     adapter.image(earlier)
     adapter.image(image)
     assert not adapter.frames
-    later = Image()
+    later = Image(width=4, height=4, encoding="mono8", step=4, data=bytes(16))
     later.header.stamp.sec, later.header.stamp.nanosec = 10, 50_000_000
     adapter.image(later)
     assert adapter.camera_sample(10.1, 20.1) is not None
+
+    later.data = bytes(15)
+    assert adapter.camera_sample(10.1, 20.1) is None
+    later.data = bytes(16)
+    info.k[0] = 0.0
+    assert adapter.camera_sample(10.1, 20.1) is None

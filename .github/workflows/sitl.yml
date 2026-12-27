@@ -138,7 +138,7 @@ jobs:
           log, = pathlib.Path("results/sitl").glob("*/nominal_01/ticks.csv")
           with log.open() as f:
               requests = [r for r in csv.DictReader(f) if r["request"] == "arm"]
-          assert requests and all(r["preflight"] == r["settled"] == "1" for r in requests)
+          assert requests and all(r["preflight"] == r["settled"] == r["camera_ready"] == "1" for r in requests)
           PY
       - name: Record recovery
         if: env.CAMPAIGN == 'diagnostics'
