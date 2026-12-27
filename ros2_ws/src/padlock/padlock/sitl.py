@@ -29,7 +29,7 @@ from .flight import Flight, GroundCheck, State, inject
 from .mission import Config, Mission, Phase
 from .offline import SCENARIOS
 from .perception import Intrinsics, estimate, rotation
-from .streams import valid_position
+from .streams import valid_image, valid_position
 
 COMMANDS = {
     "mode": (VehicleCommand.VEHICLE_CMD_DO_SET_MODE, 1.0, 6.0),
@@ -97,6 +97,8 @@ def request(name, us):
 class Adapter:
     def __init__(self, node, base):
         self.node = node
+        # Keep the vision worker from competing with Gazebo/PX4 on hosted CPUs.
+        cv2.setNumThreads(1)
         self.data = {}
         self.bad = set()
         self.duplicates = set()
@@ -217,10 +219,7 @@ class Adapter:
         self.speed = hypot(pos.vx, pos.vy, pos.vz)
         settled = self.ground.update(
             self.sim,
-            ready
-            and land.landed
-            and status.pre_flight_checks_pass
-            and self.camera_sample(self.sim, wall) is not None,
+            ready and land.landed and status.pre_flight_checks_pass,
             self.speed,
             self.down_cos,
         )
@@ -236,6 +235,7 @@ class Adapter:
             pos.z_reset_counter,
             pos.heading_good_for_control,
             settled,
+            self.camera_sample(self.sim, wall) is not None,
         )
 
     def camera_sample(self, now, wall):
@@ -246,6 +246,17 @@ class Adapter:
         image = frames[-1]
         t = stamp_ns(image) * 1e-9
         if wall - info_wall > 1 or abs(t - info_ns * 1e-9) > 0.25:
+            return None
+        # A fresh timestamp is not enough: reject malformed image or intrinsics
+        # before the flight adapter permits the initial arm request.
+        try:
+            cam = Intrinsics.read(info)
+        except ValueError:
+            return None
+        if not valid_image(image) or (image.width, image.height) != (
+            cam.width,
+            cam.height,
+        ):
             return None
         return image, info, t
 
@@ -330,7 +341,7 @@ def run(io, case, flight, file, fault, recording=None):
                 and s
                 and s.ready
                 and s.settled
-                and io.camera_sample(now, wall) is not None
+                and s.camera_ready
                 and wall - io.clock_wall < 0.5
             ):
                 continue
@@ -394,6 +405,7 @@ def run(io, case, flight, file, fault, recording=None):
             heading_ready=int(s.heading_ready),
             preflight=int(s.preflight),
             settled=int(s.settled),
+            camera_ready=int(s.camera_ready),
             speed_mps=io.speed,
             down_cos=io.down_cos,
         )

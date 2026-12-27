@@ -29,9 +29,17 @@ class StreamCheck:
 
     def observe(self, name, stamp, valid, now):
         previous, arrival = self.last.get(name, (0, now))
-        if not valid or stamp <= 0 or stamp <= previous:
+        if not valid or stamp <= 0 or stamp < previous:
             self.count[name] = 0
-        elif now - arrival > 1.0:
+            # Never let an invalid/regressed message lower the high-water mark
+            # or extend the arrival deadline.
+            self.last[name] = max(previous, stamp), arrival
+            return
+        if stamp == previous:
+            # Repeated valid publications are not independent samples. They
+            # neither add to the advancing-sample count nor refresh freshness.
+            return
+        if now - arrival > 1.0:
             self.count[name] = 1
         else:
             self.count[name] += 1

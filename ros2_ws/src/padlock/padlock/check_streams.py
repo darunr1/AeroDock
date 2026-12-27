@@ -7,7 +7,7 @@ from time import monotonic
 
 import rclpy
 from px4_msgs.msg import VehicleLocalPosition, VehicleStatus
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from rclpy.utilities import remove_ros_args
 from sensor_msgs.msg import CameraInfo, Image
 
@@ -51,13 +51,17 @@ def main():
 
     prefix = os.getenv("PX4_UXRCE_DDS_NS", "").strip("/")
     base = ("/" + prefix if prefix else "") + "/fmu/out/"
+    latest = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
     for message, topic, callback in (
         (VehicleStatus, base + "vehicle_status_v1", status),
         (VehicleLocalPosition, base + "vehicle_local_position", position),
         (Image, "/padlock/image", image),
         (CameraInfo, "/padlock/camera_info", info),
     ):
-        node.create_subscription(message, topic, callback, qos_profile_sensor_data)
+        # Preserve the deeper subscription queue for the negative diagnostic,
+        # which records whether any camera or armed status was ever received.
+        qos = qos_profile_sensor_data if args.expect_missing_camera else latest
+        node.create_subscription(message, topic, callback, qos)
     try:
         deadline = monotonic() + 60.0
         while rclpy.ok() and monotonic() < deadline:

@@ -54,6 +54,7 @@ class State:
     reset_count: int
     heading_ready: bool = True
     settled: bool = False
+    camera_ready: bool = False
 
 
 @dataclass(frozen=True)
@@ -110,7 +111,7 @@ class Flight:
                 if now - self.start >= 1.25:
                     if not s.offboard:
                         req = self.request(now, "mode")
-                    elif s.preflight and s.landed and s.settled:
+                    elif s.preflight and s.landed and s.settled and s.camera_ready:
                         req = self.request(now, "arm")
                         self.arm_requested |= req == "arm"
                 return Output(Command(Phase.INIT), True, req)
