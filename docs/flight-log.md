@@ -27,6 +27,12 @@ To repeat the forensic calculation on the original evaluation artifact, install 
 
 The new flat-ground readiness check requires two uninterrupted seconds with speed ≤0.15 m/s and tilt ≤3°, alongside valid estimator data, PX4 preflight approval and landed state. It has no access to truth. These additional launch limits were chosen after observing the first campaign. A preflight timeout still counts as a failed slot.
 
+## Subsequent paired campaigns
+
+The full rerun [51846342841](https://github.com/darunr1/AeroDock/actions/runs/51846342841) missed the primary nominal gate (4/10). Both controller suites and all failures are in its [original archive](../results/phase2/sitl/attempts/51846342841.zip).
+
+The following full hosted run [51846729789](https://github.com/darunr1/AeroDock/actions/runs/51846729789), after the stationary/level readiness gate was added, passed the nominal and fault criteria for both controllers. See the [scored nominal publication](nominal-sitl.md) for complete provenance, matched truth, individual slots, prior failures and exact replay commands. No failed slot was replaced.
+
 ## Separate negative tests
 
 [Run 51845597550](https://github.com/darunr1/AeroDock/actions/runs/51845597550) at cb6e723 passed the calibration rerun and all diagnostics. [Archive](../results/phase2/sitl/attempts/51845597550.zip) includes assessment, outcome, tick, PX4 console and truth logs. None of these trials replaces a scored case.

@@ -71,4 +71,4 @@ python3 scripts/sitl.py nominal_01
 python3 scripts/sitl.py suite
 ```
 
-Review evidence at each gate using the [test plan](docs/validation.md). In the [first paired SITL campaign](docs/flight-log.md#first-paired-campaign), the primary controller passed 6/10 nominal cases and 5/5 fault checks, below the 9/10 nominal target. The [nominal and recovery videos](docs/demo.md) show separate diagnostic flights outside the scored campaign.
+Review evidence at each gate using the [test plan](docs/validation.md). The [latest archived full SITL campaign](docs/nominal-sitl.md) passed 10/10 primary nominal cases with 10 measurable confirmed touchdowns (median 0.01275 m, RMSE 0.01631 m, max 0.03127 m); all 5 scored fault checks in the same campaign passed. Earlier campaigns missed the nominal gate (6/10 and 4/10); both are retained. These results are from recorded live simulation, not physical flight. The [nominal and recovery videos](docs/demo.md) show separate diagnostic flights outside the scored campaign.
