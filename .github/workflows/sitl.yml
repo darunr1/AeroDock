@@ -10,6 +10,9 @@ on:
     paths:
       - scripts/doctor.py
       - scripts/build_ros.sh
+      - scripts/sitl.py
+      - ros2_ws/src/padlock/**
+      - simulation/**
       - .github/workflows/sitl.yml
   push:
     branches: [phase-2/sitl-validation]

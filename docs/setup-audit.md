@@ -66,3 +66,12 @@ xvfb-run -a python3 scripts/sitl.py suite --headless --batch 1
 ```
 
 The other batches used the same commands with their own batch/controller selection. See [runbook](sitl.md) for the installation steps from a cold checkout, rendering flags and troubleshooting. Keep the run artifacts on failures; a successful prerequisite check alone is not flight evidence.
+
+
+## December 27 hosted failures and follow-up
+
+The first cold-cache PR run ([52056339344](https://github.com/darunr1/AeroDock/actions/runs/52056339344)) completed the builds, ROS tests, stationary calibration and diagnostics. Its paired flight campaign **failed**: feedback nominal 9/10, feedback interruptions 1/5; baseline nominal 10/10, baseline interruptions 4/5. The evaluator exited 1. The companion PR run [52056927833](https://github.com/darunr1/AeroDock/actions/runs/52056927833) also failed (feedback 8/10 nominal and 4/5 interruptions; baseline 9/10 and 3/5). Both recorded zero invalid positive-down commands. They remain separate campaigns; neither is substituted for the December 25 pass.
+
+The new mitigation targets symptoms in the failure logs: pre-arm settling timeouts, camera/clock timing and wall stalls. For hosted SITL (not physical-flight firmware), clock and camera subscriptions now retain only the latest unread sample, duplicate images cannot refresh observation age, and pre-arm readiness requires a fresh camera pair and five seconds of continuously settled estimates. Startup can wait up to 120 wall seconds without arming; active flight retains its separate existing 240 wall-second cap. The 350 ms wall watchdog, simulation-time limits, readiness velocity/tilt limits, 200 ms observation age, gains, and all scoring gates remain unchanged. No retries or missing-slot exclusions are added. The expanded SITL path filter covers the runner and simulator/controller source so code changes cannot silently bypass the live gate.
+
+These are hypotheses and regression-tested changes, not a proven fix for host scheduling or estimator drift. The new full hosted campaign must pass and all attempt artifacts must be retained before declaring the mitigation validated.

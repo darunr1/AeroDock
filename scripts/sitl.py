@@ -291,7 +291,7 @@ def attempt(directory, case, gain, calibrate, fault):
         )
         if fault == "telemetry":
             return interrupt_agent(directory, agent, mission)
-        if mission.wait(timeout=260):
+        if mission.wait(timeout=380):
             raise RuntimeError("mission exited without landing confirmation")
 
 
