@@ -30,6 +30,7 @@ from .mission import Config, Mission, Phase
 from .offline import SCENARIOS
 from .perception import Intrinsics, estimate, rotation
 from .streams import valid_image, valid_position
+from .startup import host_snapshot, released
 
 COMMANDS = {
     "mode": (VehicleCommand.VEHICLE_CMD_DO_SET_MODE, 1.0, 6.0),
@@ -285,11 +286,12 @@ class Adapter:
             self.cmd.publish(request(out.request, us))
 
 
-def run(io, case, flight, file, fault, recording=None):
+def run(io, case, flight, file, fault, directory, recording=None):
     start = monotonic()
     report = start + 3
     last = loss = epoch = prev_wall = prev_phase = None
     log = active_start = None
+    launch_released = False
     while rclpy.ok():
         wall = monotonic()
         if active_start is None and wall - start > STARTUP_WALL_S:
@@ -315,12 +317,19 @@ def run(io, case, flight, file, fault, recording=None):
             continue
         s = io.state(wall)
         if last is None:
+            if not launch_released and released(
+                directory, os.environ["PX4_UXRCE_DDS_NS"]
+            ):
+                launch_released = True
+                print("Independent launch prerequisites passed", flush=True)
             if wall >= report:
                 print(
                     "Startup",
                     s,
                     "sim",
                     now,
+                    "launch_released",
+                    launch_released,
                     "received",
                     list(io.data),
                     "invalid",
@@ -337,7 +346,8 @@ def run(io, case, flight, file, fault, recording=None):
                 )
                 report = wall + 5
             if not (
-                now
+                launch_released
+                and now
                 and s
                 and s.ready
                 and s.settled
@@ -406,6 +416,7 @@ def run(io, case, flight, file, fault, recording=None):
             preflight=int(s.preflight),
             settled=int(s.settled),
             camera_ready=int(s.camera_ready),
+            launch_released=int(launch_released),
             speed_mps=io.speed,
             down_cos=io.down_cos,
         )
@@ -433,6 +444,10 @@ def run(io, case, flight, file, fault, recording=None):
             break
     if not flight.done:
         flight.fail("interrupted or wall timeout")
+    if flight.reason:
+        (directory / "host-at-abort.json").write_text(
+            json.dumps(host_snapshot(), indent=2)
+        )
 
 
 def main():
@@ -461,7 +476,15 @@ def main():
 
                 recording = Recording(args.directory)
                 stack.callback(recording.close)
-            run(Adapter(node, base), case, flight, file, args.fault, recording)
+            run(
+                Adapter(node, base),
+                case,
+                flight,
+                file,
+                args.fault,
+                args.directory,
+                recording,
+            )
         result = dict(
             outcome=flight.mission.phase.value,
             reason=flight.reason,

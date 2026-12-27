@@ -96,3 +96,58 @@ def test_latest_stream_and_camera_duplicate_regression():
     later.data = bytes(16)
     info.k[0] = 0.0
     assert adapter.camera_sample(10.1, 20.1) is None
+
+
+def test_controller_never_publishes_before_independent_launch_release(
+    monkeypatch, tmp_path
+):
+    pytest.importorskip("rclpy")
+    import io as stdio
+    from types import SimpleNamespace
+    from padlock import sitl
+    from padlock.flight import Flight, State
+    from padlock.mission import Mission
+    from padlock.offline import SCENARIOS
+
+    monkeypatch.setenv("PX4_UXRCE_DDS_NS", "padlock_123")
+    clock = [0.0]
+    sent = []
+    adapter = SimpleNamespace(
+        node=None,
+        sim=0.0,
+        clock_wall=0.0,
+        broken=False,
+        data={},
+        bad=set(),
+        frames=[],
+        state=lambda wall: State(
+            True,
+            True,
+            False,
+            False,
+            False,
+            True,
+            1,
+            0.0,
+            0,
+            settled=True,
+            camera_ready=True,
+        ),
+        send=sent.append,
+    )
+    publisher = SimpleNamespace(get_subscription_count=lambda: 1)
+    adapter.mode = adapter.sp = adapter.cmd = publisher
+
+    def spin(*args, **kwargs):
+        clock[0] += 1
+        adapter.sim = clock[0] / 20
+        adapter.clock_wall = clock[0]
+
+    monkeypatch.setattr(sitl, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(sitl.rclpy, "ok", lambda: True)
+    monkeypatch.setattr(sitl.rclpy, "spin_once", spin)
+    flight = Flight(Mission())
+    file = stdio.StringIO()
+    sitl.run(adapter, SCENARIOS[0], flight, file, "missing", tmp_path)
+    assert flight.reason == "startup timeout"
+    assert not sent and not file.getvalue()
