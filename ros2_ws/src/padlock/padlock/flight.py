@@ -20,7 +20,10 @@ def inject(obs: Observation | None, fault: str) -> Observation | None:
 class GroundCheck:
     """Require a settled velocity and attitude estimate on the flat launch site."""
 
-    def __init__(self):
+    def __init__(self, dwell_s=2.0):
+        if not isfinite(dwell_s) or dwell_s < 2.0:
+            raise ValueError("Ground settling must last at least two seconds")
+        self.dwell_s = dwell_s
         self.since = self.last = None
 
     def update(self, now, ready, speed_mps, down_cos):
@@ -35,7 +38,7 @@ class GroundCheck:
         if self.last is None or not 0 <= now - self.last <= 0.20:
             self.since = now
         self.last = now
-        return now - self.since >= 2.0
+        return now - self.since >= self.dwell_s
 
 
 @dataclass(frozen=True)

@@ -141,3 +141,15 @@ def test_first_campaign_prearm_extrema_trip_the_stationary_gate():
             cos(radians(float(row["peak_tilt_deg"]))),
         )
         assert ok == (row["scenario"] not in {f"nominal_{i:02d}" for i in range(5, 9)})
+
+
+def test_longer_sitl_ground_settling_never_weakens_existing_gate():
+    with pytest.raises(ValueError):
+        GroundCheck(dwell_s=1.0)
+    gate = GroundCheck(dwell_s=5.0)
+    for i in range(40):
+        assert not gate.update(i / 10, True, 0.05, 1)
+    assert not gate.update(4, True, 0.16, 1)
+    for i in range(41, 91):
+        assert not gate.update(i / 10, True, 0.05, 1)
+    assert gate.update(9.2, True, 0.05, 1)

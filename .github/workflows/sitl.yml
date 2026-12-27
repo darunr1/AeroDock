@@ -10,6 +10,9 @@ on:
     paths:
       - scripts/doctor.py
       - scripts/build_ros.sh
+      - scripts/sitl.py
+      - ros2_ws/src/padlock/**
+      - simulation/**
       - .github/workflows/sitl.yml
   push:
     branches: [phase-2/sitl-validation]
@@ -113,7 +116,8 @@ jobs:
           python3 -m pytest -q -m sitl
           python3 -m pytest -q ros2_ws/src/padlock/test/{test_calibration,test_evaluation,test_flight}.py
           source scripts/harmonic.sh
-          python3 scripts/doctor.py
+          mkdir -p results/sitl/environment
+          python3 scripts/doctor.py --sitl | tee results/sitl/environment/doctor.txt
       - name: Verify streams and stationary calibration
         id: calibration
         run: |
@@ -180,6 +184,14 @@ jobs:
               echo "Insufficient frames to encode $index"
             fi
           done
+      - name: Preserve setup environment even on failure
+        if: always()
+        run: |
+          mkdir -p results/sitl/environment
+          git rev-parse HEAD > results/sitl/environment/revision.txt
+          cat /etc/os-release > results/sitl/environment/os-release.txt
+          python3 --version > results/sitl/environment/python.txt
+          dpkg-query -W > results/sitl/environment/packages.txt
       - name: Show diagnostics
         if: always()
         run: find results/sitl -type f \( -name '*.log' -o -name failure.txt -o -name calibration.csv -o -name assessment.json -o -name topics.txt \) -exec tail -n 40 -v {} + || true

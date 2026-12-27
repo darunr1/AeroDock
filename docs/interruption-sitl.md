@@ -36,7 +36,9 @@ These were separate attempts in the **same workflow run and revision**. Their re
 | Wrong ID | All five actual observations had ID 1; 5/5 rejected and zero descent | COMPLETE, 0.01629 m |
 | Nonfinite depth | All five actual depth estimates NaN; 5/5 rejected and zero descent | COMPLETE, 0.01407 m |
 | DDS agent killed during ALIGN | Cut after tick at 13.520 s; ABORT and heartbeat cessation at 13.728 s | PX4 console recorded failsafe, landing detected and disarmed by landing; ROS did **not** confirm touchdown and no error is credited |
-| Camera bridge absent before arm | No archived attempt of this diagnostic in the campaign | **Pending live verification**, automated read-only check added in this PR |
+| Camera bridge absent before arm | No archived attempt of this diagnostic in the campaign | Not in December 25 campaign; separately passed on December 27 (see below) |
+
+The first hosted PR diagnostic job [52056927833 / 160960812071](https://github.com/darunr1/AeroDock/actions/runs/52056927833/job/160960812071) passed the missing-camera case: both image and intrinsics missing, no camera sizes received, and `armed_seen=False`. The full paired campaign nevertheless failed (feedback 8/10 nominal, 4/5 interruptions; baseline 9/10 nominal, 3/5 interruptions). Zero invalid positive-down commands were scored. The failed slots and artifacts are retained; this diagnostic does not convert the overall campaign to PASS. The setup mitigation is described in the [setup audit](setup-audit.md).
 
 The new bridge diagnostic starts the same isolated simulation while intentionally omitting the camera bridge and never starting a mission; after the readiness window it requires current PX4 status and position, both camera streams missing, no camera receipt and no observed armed status. It writes streams.log and bridge.json. If any other stream is unhealthy or any camera/armed sample is observed, it fails. The expected negative check cannot be used as nominal permission to arm. Run from the sourced SITL shell:
 

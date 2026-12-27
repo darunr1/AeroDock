@@ -11,7 +11,7 @@ from time import monotonic
 
 import cv2
 import rclpy
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import CameraInfo, Image
 from px4_msgs.msg import (
@@ -37,6 +37,12 @@ COMMANDS = {
     "land": (VehicleCommand.VEHICLE_CMD_NAV_LAND, 0.0, 0.0),
 }
 GUIDED = {Phase.ACQUIRE, Phase.ALIGN, Phase.DESCEND, Phase.RECOVER}
+# These are separate wall budgets; no watchdog or simulated mission limit changes.
+STARTUP_WALL_S = 120
+ACTIVE_WALL_S = 240
+# Clock and camera are latest-value streams. Queued old image/clock samples
+# should not consume the controller's wall-time budget after a scheduler stall.
+LATEST_SAMPLE_QOS = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
 
 
 def namespace():
@@ -94,7 +100,7 @@ class Adapter:
         self.data = {}
         self.bad = set()
         self.duplicates = set()
-        self.ground = GroundCheck()
+        self.ground = GroundCheck(dwell_s=5.0)
         self.ack = ""
         self.frames = []
         self.cached = (None, None)
@@ -124,15 +130,13 @@ class Adapter:
             self.on_ack,
             qos_profile_sensor_data,
         )
-        node.create_subscription(Clock, "/clock", self.clock, qos_profile_sensor_data)
-        node.create_subscription(
-            Image, "/padlock/image", self.image, qos_profile_sensor_data
-        )
+        node.create_subscription(Clock, "/clock", self.clock, LATEST_SAMPLE_QOS)
+        node.create_subscription(Image, "/padlock/image", self.image, LATEST_SAMPLE_QOS)
         node.create_subscription(
             CameraInfo,
             "/padlock/camera_info",
             lambda m: self.save("info", m, stamp_ns(m)),
-            qos_profile_sensor_data,
+            LATEST_SAMPLE_QOS,
         )
         self.mode = node.create_publisher(
             OffboardControlMode, base + "in/offboard_control_mode", 1
@@ -178,8 +182,13 @@ class Adapter:
 
     def image(self, m):
         t = stamp_ns(m)
-        if t <= self.last_image:
+        if t <= 0 or t < self.last_image:
             self.frames.clear()
+            self.cached = (None, None)
+            return
+        if t == self.last_image:
+            # A duplicate is not a fresh frame; retain the original until its
+            # source timestamp expires. Do not resurrect frames after regression.
             return
         self.last_image = t
         self.frames = (self.frames + [m])[-4:]
@@ -208,7 +217,10 @@ class Adapter:
         self.speed = hypot(pos.vx, pos.vy, pos.vz)
         settled = self.ground.update(
             self.sim,
-            ready and land.landed and status.pre_flight_checks_pass,
+            ready
+            and land.landed
+            and status.pre_flight_checks_pass
+            and self.camera_sample(self.sim, wall) is not None,
             self.speed,
             self.down_cos,
         )
@@ -226,15 +238,22 @@ class Adapter:
             settled,
         )
 
-    def observe(self, now):
+    def camera_sample(self, now, wall):
         frames = [m for m in self.frames if 0 <= now - stamp_ns(m) * 1e-9 <= 0.2]
         if not frames or "info" not in self.data or "info" in self.bad:
             return None
-        info_ns, info, wall = self.data["info"]
+        info_ns, info, info_wall = self.data["info"]
         image = frames[-1]
         t = stamp_ns(image) * 1e-9
-        if monotonic() - wall > 1 or abs(t - info_ns * 1e-9) > 0.25:
+        if wall - info_wall > 1 or abs(t - info_ns * 1e-9) > 0.25:
             return None
+        return image, info, t
+
+    def observe(self, now):
+        sample = self.camera_sample(now, monotonic())
+        if sample is None:
+            return None
+        image, info, t = sample
         if self.cached[0] != t:
             try:
                 cam = Intrinsics.read(info)
@@ -259,11 +278,26 @@ def run(io, case, flight, file, fault, recording=None):
     start = monotonic()
     report = start + 3
     last = loss = epoch = prev_wall = prev_phase = None
-    log = None
-    while rclpy.ok() and monotonic() - start < 240:
+    log = active_start = None
+    while rclpy.ok():
+        wall = monotonic()
+        if active_start is None and wall - start > STARTUP_WALL_S:
+            flight.fail("startup timeout")
+            break
+        if active_start is not None and wall - active_start > ACTIVE_WALL_S:
+            flight.fail("interrupted or wall timeout")
+            break
         rclpy.spin_once(io.node, timeout_sec=0.02)
         now, wall = io.sim, monotonic()
         if io.broken or (last is not None and wall - io.clock_wall > 0.5):
+            print(
+                "Clock failure:",
+                "regression",
+                io.broken,
+                "clock_age_wall_s",
+                round(wall - io.clock_wall, 3),
+                flush=True,
+            )
             flight.fail("Gazebo clock lost")
             break
         if last is not None and now - last < 0.049:
@@ -291,22 +325,19 @@ def run(io, case, flight, file, fault, recording=None):
                     flush=True,
                 )
                 report = wall + 5
-            if wall - start > 60:
-                flight.fail("startup timeout")
-                break
             if not (
                 now
                 and s
                 and s.ready
                 and s.settled
-                and io.frames
-                and "info" in io.data
+                and io.camera_sample(now, wall) is not None
                 and wall - io.clock_wall < 0.5
             ):
                 continue
             if not all(p.get_subscription_count() for p in (io.mode, io.cmd, io.sp)):
                 continue
             epoch = now
+            active_start = wall
         m = flight.mission
         if loss is None and m.phase == case.loss_phase and now - m.entered >= 0.25:
             loss = now
@@ -320,6 +351,14 @@ def run(io, case, flight, file, fault, recording=None):
         if wall - io.clock_wall > 0.35 or (
             last is not None and wall - prev_wall > 0.35
         ):
+            print(
+                "Wall watchdog:",
+                "clock_age_wall_s",
+                round(wall - io.clock_wall, 3),
+                "tick_gap_wall_s",
+                round(wall - prev_wall, 3) if prev_wall is not None else None,
+                flush=True,
+            )
             flight.fail("wall stall")
             break
         out = flight.step(now, s, obs)

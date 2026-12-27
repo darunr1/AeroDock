@@ -58,3 +58,33 @@ def test_launch_camera_defaults():
         "image_topic",
         "info_topic",
     }
+
+
+def test_latest_stream_and_camera_duplicate_regression():
+    pytest.importorskip("rclpy")
+    from padlock.sitl import Adapter, LATEST_SAMPLE_QOS
+    from sensor_msgs.msg import Image, CameraInfo
+
+    assert LATEST_SAMPLE_QOS.depth == 1
+    adapter = Adapter.__new__(Adapter)
+    adapter.frames, adapter.cached, adapter.last_image = [], (None, None), 0
+    adapter.data, adapter.bad = {}, set()
+    image = Image()
+    image.header.stamp.sec = 10
+    info = CameraInfo()
+    adapter.data["info"] = (10_000_000_000, info, 20.0)
+    adapter.image(image)
+    adapter.image(image)
+    assert adapter.frames == [image]
+    assert adapter.camera_sample(10.1, 20.1) == (image, info, 10.0)
+    assert adapter.camera_sample(10.3, 20.1) is None
+    assert adapter.camera_sample(10.1, 21.1) is None
+    earlier = Image()
+    earlier.header.stamp.sec = 9
+    adapter.image(earlier)
+    adapter.image(image)
+    assert not adapter.frames
+    later = Image()
+    later.header.stamp.sec, later.header.stamp.nanosec = 10, 50_000_000
+    adapter.image(later)
+    assert adapter.camera_sample(10.1, 20.1) is not None
