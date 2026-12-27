@@ -4,7 +4,9 @@ Use only a dedicated simulation environment, disconnected from aircraft and radi
 
 On Windows, `wsl.exe --list --verbose` must show Ubuntu 24.04 with version 2. If WSL is absent, [Microsoft's installation procedure](https://learn.microsoft.com/en-us/windows/wsl/install) requires an administrator PowerShell session. Run `wsl.exe --install -d Ubuntu-24.04`, restart, finish Ubuntu account setup, then check `wsl.exe --list --verbose`. Run every Linux component inside the same distribution. If WSLg cannot render cameras or DDS/Gazebo discovery fails, use native Ubuntu 24.04. Do not attempt to build the ROS workspace under OneDrive or /mnt/c.
 
-## Tested Linux stack
+## Supported Linux stack
+
+The Ubuntu Actions run [51846729789](https://github.com/darunr1/AeroDock/actions/runs/51846729789) verified the original runbook at source revision `64018c835fa671607f9fb15ae6eb08bb0f7bdc76` on hosted Ubuntu 24.04 (fresh repository checkout, cached PX4/Agent and generated message builds). It installed packages, built the ROS overlay, passed interface tests and completed calibration in all seven jobs. This is not a cold-cache build or evidence that native Ubuntu or WSL2 was tested. See [setup audit](setup-audit.md) for exact versions and the offline reproduction.
 
 Use a single Ubuntu 24.04 environment, either native or WSL2 with working GUI and rendering support. Keep the checkout and builds in the Linux filesystem. The Windows offline suite uses a separate environment.
 
@@ -60,11 +62,21 @@ bash scripts/build_ros.sh
 source ros2_ws/install/setup.bash
 source scripts/harmonic.sh
 ros2 pkg executables padlock
-python3 scripts/doctor.py
+python3 scripts/doctor.py --sitl
 python3 -m pytest -q -m sitl
 ```
 
-Expect `padlock check_streams` and `padlock sitl`. If the checkouts are elsewhere, export absolute `PX4_DIR` and `AGENT_DIR` paths. Keep ROS Python separate from the offline venv. In each new terminal source scripts/harmonic.sh after the ROS overlay. This selects the system Gazebo command when the ROS vendor CLI lacks the sim subcommand.
+Expect `padlock check_streams` and `padlock sitl`. If the checkouts are elsewhere, export absolute `PX4_DIR` and `AGENT_DIR` paths. Keep ROS Python separate from the offline venv. For offline development, use Python 3.12, install the exact direct pins from `requirements-dev.txt`, and run `python scripts/doctor.py --offline` inside that venv. It checks Python, distribution versions and importability only; it does not require ROS, Gazebo, PX4, or a display. Do not install the pip OpenCV wheel into system ROS Python. The default doctor mode is SITL. It checks the OS, active interpreter, ROS overlay, simulator version, upstream checkout revisions and executable paths; a passing check is not a calibration or successful flight.
+
+| Symptom | Next check |
+| --- | --- |
+| ROS_DISTRO unset / rclpy missing | Deactivate the offline venv; source Jazzy, build then source the overlay. |
+| Wrong Gazebo version or missing sim subcommand | Install Harmonic and source scripts/harmonic.sh after the overlay. |
+| Missing checkout or revision mismatch | Set absolute PX4_DIR / AGENT_DIR; compare expected SHA and use a separate checkout. No existing checkout is overwritten. |
+| Message comparison fails | Verify the pinned px4_msgs and PX4 revisions and local edits; never substitute another message definition. |
+| MAVProxy missing or exits | Verify the separate padlock-gcs venv and its pinned packages; check gcs.log. |
+| PX4 binary or gz_env.sh missing | Build px4_sitl_default, then px4_gz_plugins. |
+| Doctor passes but streams or calibration fail | Inspect agent.log, streams.log, topics.txt and fixture.log; retain the attempt. | In each new terminal source scripts/harmonic.sh after the ROS overlay. This selects the system Gazebo command when the ROS vendor CLI lacks the sim subcommand.
 
 ## Automated gate sequence
 
