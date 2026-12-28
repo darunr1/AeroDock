@@ -75,6 +75,7 @@ def run_trial(case, directory, config=Config(), *, instrument=False, profile=Non
     mission = Mission(config)
     observe, step = detect, mission.step
     if profile is not None:
+        instrument = True
         observe = profile.timed(detect, profile.detection_ms)
         step = profile.timed(mission.step, profile.supervisor_ms)
     n, e, height = case.start_n, case.start_e, 0.0
@@ -100,7 +101,7 @@ def run_trial(case, directory, config=Config(), *, instrument=False, profile=Non
                 "error_m",
             ]
             + (["guided", "valid", "compute_ms"] if instrument else [])
-            + (["wall_s", "stamp_s"] if profile is not None else [])
+            + (["wall_s", "sim_s", "stamp_s"] if profile is not None else [])
         )
         for tick in range(int(mission.cfg.mission_s / dt) + 2):
             now = tick * dt
@@ -148,7 +149,7 @@ def run_trial(case, directory, config=Config(), *, instrument=False, profile=Non
                     hypot(n, e),
                 ]
                 + ([int(guided), int(valid), compute_ms] if instrument else [])
-                + ([wall, obs.stamp if obs else ""] if profile is not None else [])
+                + ([wall, now, obs.stamp if obs else ""] if profile is not None else [])
             )
             if cmd.phase in (Phase.ABORT, Phase.COMPLETE):
                 break

@@ -77,6 +77,8 @@ class Profile:
 
 
 def number(value):
+    if isinstance(value, bool):
+        return None
     try:
         x = float(value)
     except (TypeError, ValueError, OverflowError):
@@ -149,23 +151,25 @@ def read_rows(path):
 
 def analyze(directory):
     """Read one SITL attempt, including older logs without optional probes."""
-    ticks = read_rows(directory / "ticks.csv")
+    log = directory / "ticks.csv"
     capture = directory / "frames.csv"
     timing = directory / "profile.json"
+    missing = [p.name for p in (log, capture, timing) if not p.is_file()]
+    if len(missing) == 3 and not (directory / "attempt.json").is_file():
+        raise FileNotFoundError(f"No attempt or timing logs in {directory}")
+    ticks = read_rows(log) if log.is_file() else []
     frames = read_rows(capture) if capture.is_file() else []
     profile = json.loads(timing.read_text()) if timing.is_file() else {}
-    return summarize(ticks, frames, profile)
+    return dict(missing_inputs=missing, **summarize(ticks, frames, profile))
 
 
 def offline(case, directory):
     from .offline import run_trial
 
     profile = Profile()
-    outcome = run_trial(case, directory, instrument=True, profile=profile)
+    outcome = run_trial(case, directory, profile=profile)
     profile.save(directory)
     ticks = read_rows(directory / f"{case.name}.csv")
-    for row in ticks:
-        row["sim_s"] = row["time_s"]
     report = summarize(ticks, [], json.loads((directory / "profile.json").read_text()))
     return dict(outcome=outcome, **report)
 
@@ -180,7 +184,10 @@ def main():
     parser.add_argument("--output", required=True, type=Path, help="New output directory")
     args = parser.parse_args()
     if args.attempt is not None:
-        report = analyze(args.attempt)
+        try:
+            report = analyze(args.attempt)
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
         report.update(source="sitl", attempt=str(args.attempt))
         args.output.mkdir(parents=True)
     else:

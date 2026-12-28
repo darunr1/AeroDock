@@ -330,14 +330,14 @@ def main():
         s.name for s in SCENARIOS if s.loss_phase
     ]:
         parser.error("Use a single interruption scenario for additional fault types")
-    if sys.platform != "linux":
-        parser.error("Requires Ubuntu 24.04. Run scripts/doctor.py")
     if args.profile:
         if args.case in ("suite", "calibrate"):
             parser.error("Profile a single mission to keep suite timing unchanged")
         os.environ["PADLOCK_PROFILE"] = "1"
     else:
         os.environ.pop("PADLOCK_PROFILE", None)
+    if sys.platform != "linux":
+        parser.error("Requires Ubuntu 24.04. Run scripts/doctor.py")
     if args.record:
         if args.case in ("suite", "calibrate"):
             parser.error("Record a single trial to avoid affecting benchmark timing")

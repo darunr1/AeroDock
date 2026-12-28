@@ -185,9 +185,9 @@ class Adapter:
         self.data[key] = (stamp, m, monotonic())
 
     def image(self, m):
-        t = stamp_ns(m)
         if self.profile is not None:
-            self.profile.frame(t * 1e-9)
+            self.profile.frame(stamp_ns(m) * 1e-9)
+        t = stamp_ns(m)
         if t <= self.last_image:
             self.frames.clear()
             return
@@ -393,10 +393,10 @@ def run(io, case, flight, file, fault, recording=None):
         last, prev_wall, prev_phase = now, wall, cmd.phase
         if flight.done:
             break
-    if not flight.done:
-        flight.fail("interrupted or wall timeout")
     if io.profile is not None:
         io.profile.save(Path(file.name).parent)
+    if not flight.done:
+        flight.fail("interrupted or wall timeout")
 
 
 def main():
