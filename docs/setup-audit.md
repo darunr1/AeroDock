@@ -141,3 +141,27 @@ The new reliable image reader and overlapping CPU masks target transport loss
 and scheduling contention. Neither mechanism is proven to explain every gap.
 The independent launch checks, mission watchdogs and scoring remain unchanged.
 Only a complete new hosted run can validate this change.
+
+### First-use latency investigation
+
+The [PR 3 run](https://github.com/darunr1/AeroDock/actions/runs/52205178702)
+scored 27/30 (feedback 9/10 nominal and 4/5 interruptions, baseline 9/10
+and 5/5). Feedback nominal_01 stalled for 371 ms. Feedback align_short
+and baseline nominal_05 lost the clock for 508 and 513 ms respectively.
+All three last recorded ticks were in TAKEOFF at 5.04–5.31 s. The separate
+diagnostics also failed nominal readiness/flight and additional faults.
+[Original paired records](https://github.com/darunr1/AeroDock/actions/runs/52205178702/artifacts/18014960798)
+remain separate from subsequent attempts.
+
+The six [PR 5 batches](https://github.com/darunr1/AeroDock/actions/runs/52205185650)
+reported 28/30 passes. Feedback nominal_01 and baseline nominal_05 missed
+the wall deadline during alignment with 414 and 370 ms tick gaps. Both
+campaigns recorded all 30 slots without the previous empty telemetry symptom.
+
+The follow-up targets cold execution paths. Before ROS initialization the
+controller exercises detection and pose estimation on synthetic images and
+discards the results. A mismatch fails startup. The hosted software renderer
+requests faster shader compilation at the possible expense of steady-state
+speed. Observation time is logged separately from tick gaps. These are
+hypotheses, not proof of the cause. No warm-up flight, retry, deadline change
+or scoring exemption is used. Full calibration and all live checks must pass.

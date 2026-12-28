@@ -200,6 +200,7 @@ def attempt(directory, case, gain, calibrate, fault):
         cpu_count=os.cpu_count(),
         process_cpu_groups=groups,
         rasterizer_threads=os.getenv("LP_NUM_THREADS"),
+        gallivm_perf=os.getenv("GALLIVM_PERF"),
         gazebo=output("gz", "sim", "--versions"),
         models=output("git", "-C", PX4 / "Tools/simulation/gz", "rev-parse", "HEAD"),
         messages=output(
