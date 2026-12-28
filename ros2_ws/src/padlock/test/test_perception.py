@@ -51,3 +51,29 @@ def test_tilt_and_invalid_quaternion():
     )
     with pytest.raises(ValueError):
         rotation([0] * 4)
+
+
+def test_detector_startup_exercises_blank_and_tag_without_returning_observations(
+    monkeypatch,
+):
+    from padlock import perception
+
+    actual = perception.estimate
+    detected = []
+
+    def capture(*args):
+        result = actual(*args)
+        detected.append(result is not None)
+        return result
+
+    monkeypatch.setattr(perception, "estimate", capture)
+    assert perception.prepare_detector() is None
+    assert detected == [False, True]
+
+
+def test_detector_startup_fails_closed_if_pose_missing(monkeypatch):
+    from padlock import perception
+
+    monkeypatch.setattr(perception, "estimate", lambda *args: None)
+    with pytest.raises(RuntimeError, match="self-test"):
+        perception.prepare_detector()

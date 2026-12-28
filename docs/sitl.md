@@ -4,7 +4,9 @@ Use only a dedicated simulation environment, disconnected from aircraft and radi
 
 On Windows, `wsl.exe --list --verbose` must show Ubuntu 24.04 with version 2. If WSL is absent, [Microsoft's installation procedure](https://learn.microsoft.com/en-us/windows/wsl/install) requires an administrator PowerShell session. Run `wsl.exe --install -d Ubuntu-24.04`, restart, finish Ubuntu account setup, then check `wsl.exe --list --verbose`. Run every Linux component inside the same distribution. If WSLg cannot render cameras or DDS/Gazebo discovery fails, use native Ubuntu 24.04. Do not attempt to build the ROS workspace under OneDrive or /mnt/c.
 
-## Tested Linux stack
+## Supported Linux stack
+
+The Ubuntu Actions run [51846729789](https://github.com/darunr1/AeroDock/actions/runs/51846729789) verified the original runbook at source revision `64018c835fa671607f9fb15ae6eb08bb0f7bdc76` on hosted Ubuntu 24.04 (fresh repository checkout, cached PX4/Agent and generated message builds). It installed packages, built the ROS overlay, passed interface tests and completed calibration in all seven jobs. This is not a cold-cache build or evidence that native Ubuntu or WSL2 was tested. See [setup audit](setup-audit.md) for exact versions and the offline reproduction.
 
 Use a single Ubuntu 24.04 environment, either native or WSL2 with working GUI and rendering support. Keep the checkout and builds in the Linux filesystem. The Windows offline suite uses a separate environment.
 
@@ -60,24 +62,34 @@ bash scripts/build_ros.sh
 source ros2_ws/install/setup.bash
 source scripts/harmonic.sh
 ros2 pkg executables padlock
-python3 scripts/doctor.py
+python3 scripts/doctor.py --sitl
 python3 -m pytest -q -m sitl
 ```
 
-Expect `padlock check_streams` and `padlock sitl`. If the checkouts are elsewhere, export absolute `PX4_DIR` and `AGENT_DIR` paths. Keep ROS Python separate from the offline venv. In each new terminal source scripts/harmonic.sh after the ROS overlay. This selects the system Gazebo command when the ROS vendor CLI lacks the sim subcommand.
+Expect `padlock check_streams` and `padlock sitl`. If the checkouts are elsewhere, export absolute `PX4_DIR` and `AGENT_DIR` paths. Keep ROS Python separate from the offline venv. For offline development, use Python 3.12, install the exact direct pins from `requirements-dev.txt`, and run `python scripts/doctor.py --offline` inside that venv. It checks Python, distribution versions and importability only; it does not require ROS, Gazebo, PX4, or a display. Do not install the pip OpenCV wheel into system ROS Python. The default doctor mode is SITL. It checks the OS, active interpreter, ROS overlay, simulator version, upstream checkout revisions and executable paths; a passing check is not a calibration or successful flight.
+
+| Symptom | Next check |
+| --- | --- |
+| ROS_DISTRO unset / rclpy missing | Deactivate the offline venv; source Jazzy, build then source the overlay. |
+| Wrong Gazebo version or missing sim subcommand | Install Harmonic and source scripts/harmonic.sh after the overlay. |
+| Missing checkout or revision mismatch | Set absolute PX4_DIR / AGENT_DIR; compare expected SHA and use a separate checkout. No existing checkout is overwritten. |
+| Message comparison fails | Verify the pinned px4_msgs and PX4 revisions and local edits; never substitute another message definition. |
+| MAVProxy missing or exits | Verify the separate padlock-gcs venv and its pinned packages; check gcs.log. |
+| PX4 binary or gz_env.sh missing | Build px4_sitl_default, then px4_gz_plugins. |
+| Doctor passes but streams or calibration fail | Inspect agent.log, streams.log, topics.txt and fixture.log; retain the attempt. | In each new terminal source scripts/harmonic.sh after the ROS overlay. This selects the system Gazebo command when the ROS vendor CLI lacks the sim subcommand.
 
 ## Automated gate sequence
 
 From `~/AeroDock`, source ROS, the workspace and `scripts/harmonic.sh` as above. To reproduce the hosted profile on Ubuntu, run the following in the same shell.
 
 ```bash
-export LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+export LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 PADLOCK_ISOLATE_CPUS=1
 xvfb-run -a python3 scripts/sitl.py calibrate --headless
 xvfb-run -a python3 scripts/sitl.py nominal_01 --record --headless
 xvfb-run -a python3 scripts/sitl.py descent_long --record --headless
 ```
 
-With software rendering enabled the launcher builds a temporary model overlay in each trial. The mounted camera runs at 640 × 480 with a requested 20 Hz rate. The world requests 0.6 real-time factor. It omits the unused GStreamer and optical-flow plugins. PX4 control parameters, the camera mount, optics and the guidance time limits stay the same. The stock profile can be selected by unsetting LIBGL_ALWAYS_SOFTWARE. Always calibrate the selected profile before flight. The target control cadence is approximately 20 Hz **in simulator time**.
+With software rendering enabled the launcher builds a temporary model overlay in each trial. The mounted camera runs at 640 × 480 with a requested 20 Hz rate. The world requests 0.60 real-time factor. It omits the unused GStreamer and optical-flow plugins. PX4 control parameters, the camera mount, optics and the guidance time limits stay the same. The software pace must leave at least ten percent of the existing one-second stream freshness budget for jitter: the pinned PX4 status period is 0.5 simulated seconds, so a 0.50 target cannot qualify. Smoke logs include advancing-sample counts, intervals and ages. The mission restricts OpenCV to one worker. Before creating the ROS node it checks a blank frame and a generated tag through the detector and pose solver. These synthetic samples never enter the flight adapter or evaluation. Hosted software rendering uses the default Mesa optimizations. Unset GALLIVM_PERF and export LP_NUM_THREADS=3 before calibration to reproduce the hosted profile. Paired evaluation writes every slot and fails if any planned trial lacks tick data or reports a failed execution. On hosts with at least four allowed CPUs, PADLOCK_ISOLATE_CPUS=1 allows the mission, clock bridge, DDS agent and smoke checker to use the last two CPUs. Other launch processes can use all but the last CPU. The two groups share one CPU to absorb bursts. The mission and positive readiness check request reliable image delivery with a one-frame history from the default bridge. Existing image age, timestamp and payload checks remain mandatory. This is affinity for launched processes, not exclusive host reservation. Attempt metadata and host-before/after/at-abort JSON retain CPU placement and pressure counters. The stock profile can be selected by unsetting LIBGL_ALWAYS_SOFTWARE. Always calibrate the selected profile before flight. The target control cadence is approximately 20 Hz **in simulator time**.
 
 The [SITL workflow](../.github/workflows/sitl.yml) defines the Ubuntu installation, including the ROS and OSRF repositories, PX4 Python environment and DDS build. Use [GitHub Actions](https://github.com/darunr1/AeroDock/actions/workflows/sitl.yml) to review runs or start a validation manually on `main`. A full validation runs six independent five-case batches plus one diagnostic job. Each host must pass the ROS checks and calibration before flight. Each produces a separate artifact even on failure. Evaluation assembles only matching batch numbers and source revisions.
 
@@ -107,7 +119,7 @@ python3 scripts/sitl.py nominal_08 --fault telemetry
 
 Supply only the primary directory to analyze one suite. The launcher reports process and confirmation failures. **Always run the scorer**, even for a nonzero launcher exit. It separately evaluates the acceptance thresholds. The full suite has 10 nominal and 5 interruption slots. Logs contain simulated seconds and monotonic wall elapsed seconds. A null seed means there is no seeded scenario randomness. Gazebo and OS scheduling are not deterministic.
 
-The launcher sets ROS domain 42, local discovery, a unique DDS namespace and Gazebo partition, agent port 18888, the default world and the stock downward-camera airframe. A fresh PX4 working directory prevents settings from carrying over. Ctrl+C signals the process groups started by the launcher, followed by bounded termination if needed. Keep the raw directories outside Git. The agent, PX4, bridge, clock, stream checker, recorder and mission write separate logs. A launch failure before arming is still a failed slot in a planned suite.
+The launcher sets ROS domain 42, local discovery, a unique DDS namespace and Gazebo partition, agent port 18888, the default world and the stock downward-camera airframe. A fresh PX4 working directory prevents settings from carrying over. Ctrl+C signals the process groups started by the launcher, followed by bounded termination if needed. Keep the raw directories outside Git. The agent, PX4, bridge, clock, stream checker, recorder and mission write separate logs. A launch failure before arming is still a failed slot in a planned suite. The SITL adapter requires five uninterrupted simulation seconds of stationary/level estimates, valid PX4 readiness and independently requires a fresh, payload- and intrinsics-validated camera pair at startup and before arming. Temporary camera arrival skew does not reset the estimator dwell. Both gates are logged at the arm request. Once world topics appear, the controller observes ground readiness concurrently with the independent stream checker, pad spawn and truth recorder. A namespace-matching startup-ready.json is atomically written only after pad spawn, smoke check, advancing truth and live GCS confirmation. No heartbeat or vehicle command is published before that release; all previous sensor and timing checks still apply. The smoke checker requires three valid advancing samples per stream; duplicate valid samples never count or extend freshness. It allows 120 wall seconds for initial readiness, then enforces a separate 240 wall-second active mission budget. The 350 ms wall watchdog and simulation-time mission deadline remain unchanged.
 
 Start with `px4.log`, `agent.log`, `topics.txt` and `streams.log` for discovery issues. Check that the world clock advances and that the model and image paths match the camera launch defaults. Inspect `truth.log` if the independent recorder fails. For a mode or arm timeout, review preflight messages, Offboard mode, estimator validity, command acknowledgements and heartbeat timing. Preserve PX4's rootfs/log data. Do not bypass checks.
 

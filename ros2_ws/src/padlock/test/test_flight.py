@@ -6,7 +6,9 @@ import pytest
 from padlock.flight import Flight, GroundCheck, State
 from padlock.mission import Mission, Phase, Observation
 
-GROUND = State(True, True, False, False, False, True, 1, 0.0, 0, settled=True)
+GROUND = State(
+    True, True, False, False, False, True, 1, 0.0, 0, settled=True, camera_ready=True
+)
 ACTIVE = replace(GROUND, armed=True, offboard=True)
 AIR = replace(ACTIVE, landed=False, z_m=-3.0)
 AUTO = replace(AIR, offboard=False, auto_land=True)
@@ -141,3 +143,24 @@ def test_first_campaign_prearm_extrema_trip_the_stationary_gate():
             cos(radians(float(row["peak_tilt_deg"]))),
         )
         assert ok == (row["scenario"] not in {f"nominal_{i:02d}" for i in range(5, 9)})
+
+
+def test_longer_sitl_ground_settling_never_weakens_existing_gate():
+    with pytest.raises(ValueError):
+        GroundCheck(dwell_s=1.0)
+    gate = GroundCheck(dwell_s=5.0)
+    for i in range(40):
+        assert not gate.update(i / 10, True, 0.05, 1)
+    assert not gate.update(4, True, 0.16, 1)
+    for i in range(41, 91):
+        assert not gate.update(i / 10, True, 0.05, 1)
+    assert gate.update(9.2, True, 0.05, 1)
+
+
+def test_fresh_camera_is_independent_of_ground_dwell_and_required_to_arm():
+    f = Flight(Mission())
+    for i in range(30):
+        assert not f.step(
+            i / 10, replace(GROUND, offboard=True, camera_ready=False), None
+        ).request
+    assert f.step(3, replace(GROUND, offboard=True), None).request == "arm"

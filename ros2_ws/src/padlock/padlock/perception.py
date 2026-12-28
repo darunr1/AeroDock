@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 from .mission import Observation
 from .streams import valid_image
-from .vision import TAG_SIZE_M, FAMILY
+from .vision import TAG_SIZE_M, FAMILY, marker
 
 # The default OpenCV 4.6 quad filter can retain the outer white surround
 # instead of the black tag edge in rendered images. Use AprilTag's quad finder.
@@ -122,3 +122,16 @@ def estimate(
     if not d > 0:
         return None
     return Observation(stamp, 0, float(n), float(e), float(d))
+
+
+def prepare_detector():
+    """Exercise both detection paths and PnP before ROS startup. No live state."""
+    camera = Intrinsics(640, 480, (500.0, 0.0, 320.0, 0.0, 500.0, 240.0, 0.0, 0.0, 1.0))
+    gray = np.full((480, 640), 255, np.uint8)
+    level = (1.0, 0.0, 0.0, 0.0)
+    if estimate(gray, camera, 0.0, level) is not None:
+        raise RuntimeError("Unexpected detection on blank startup frame")
+    gray[200:280, 280:360] = marker(FAMILY, 0, 80)
+    pose = estimate(gray, camera, 0.0, level)
+    if pose is None or pose.tag_id != 0 or abs(pose.depth - 1.9) > 0.05:
+        raise RuntimeError("Detector startup self-test failed")

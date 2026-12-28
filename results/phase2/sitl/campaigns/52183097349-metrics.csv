@@ -1,0 +1,5 @@
+controller,group,attempts,passes,landings,error_n,median_m,rmse_m,max_m,valid_ticks,guided_ticks,availability,invalid_descent_ticks,duration_n,median_duration_s,timing,timing_n,median_ms,p95_ms
+feedback,nominal,10,0,0,0,,,,0,0,,0,0,,wall interval,0,,
+feedback,fault,5,0,0,0,,,,0,0,,0,0,,wall interval,0,,
+baseline,nominal,10,0,0,0,,,,0,0,,0,0,,wall interval,0,,
+baseline,fault,5,0,0,0,,,,0,0,,0,0,,wall interval,0,,
