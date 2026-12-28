@@ -27,6 +27,10 @@ jobs:
       - run: python -m pytest -q -m "not sitl"
       - run: python -m padlock.offline --output results/ci-regression
       - run: python -m padlock.benchmark --output results/ci-comparison
+      - name: Exercise optional timing and historical log analysis
+        run: |
+          python -m padlock.timing --offline nominal_01 --output results/ci-timing
+          python -m padlock.timing --attempt results/phase2/sitl/attempts/51843125751/nominal_01 --output results/ci-archive-timing
       - name: Run seeded image-loop stress cases
         run: |
           python -m padlock.robustness --output results/ci-robustness
@@ -50,3 +54,125 @@ jobs:
         run: |
           python -m pip install --only-binary=:all: numpy==1.26.4 opencv-contrib-python-headless==4.6.0.66 pytest==8.4.2
           python -m pytest -q -s ros2_ws/src/padlock/test/test_calibration.py
+
+  capture-timing:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/metrics/runtime-and-frame-timing'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      CMAKE_BUILD_PARALLEL_LEVEL: "3"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: |
+            ~/PX4-Autopilot
+            ~/Micro-XRCE-DDS-Agent
+          key: sitl-noble-px4-1.16.0-agent-2.4.3-v1
+      - name: Install Ubuntu, Jazzy and Harmonic dependencies
+        run: |
+          version=1.3.0
+          curl --retry 4 -fsSL "https://github.com/ros-infrastructure/ros-apt-source/releases/download/$version/ros2-apt-source_${version}.noble_all.deb" -o /tmp/ros2.deb
+          sudo dpkg -i /tmp/ros2.deb
+          curl --retry 4 -fsSL https://packages.osrfoundation.org/gazebo.gpg | sudo tee /usr/share/keyrings/osrf.gpg >/dev/null
+          echo 'deb [signed-by=/usr/share/keyrings/osrf.gpg] https://packages.osrfoundation.org/gazebo/ubuntu-stable noble main' | sudo tee /etc/apt/sources.list.d/gazebo.list
+          sudo apt-get -o Acquire::Retries=4 update -qq
+          sudo apt-get install --no-install-recommends -y ros-jazzy-ros-base ros-jazzy-ros-gz-bridge ros-dev-tools \
+            python3-opencv python3-pytest python3-matplotlib python3-venv python3-gz-transport13 python3-gz-msgs10 \
+            gz-harmonic libunwind-dev cppzmq-dev libxml2-utils libxml2-dev libgstreamer-plugins-base1.0-dev \
+            ccache ninja-build xvfb xauth libgl1-mesa-dri protobuf-compiler libeigen3-dev libopencv-dev ffmpeg \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly
+          /usr/bin/python3 -m venv ~/padlock-gcs
+          ~/padlock-gcs/bin/pip install -q MAVProxy==1.8.71 future==1.0.0 'numpy<2'
+          ~/padlock-gcs/bin/mavproxy.py --help >/dev/null
+      - name: Build PX4 and DDS agent
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          git clone -q --branch v1.16.0 --depth 1 https://github.com/PX4/PX4-Autopilot.git ~/PX4-Autopilot
+          git clone -q --branch v2.4.3 --depth 1 https://github.com/eProsima/Micro-XRCE-DDS-Agent.git ~/Micro-XRCE-DDS-Agent
+          cd ~/Micro-XRCE-DDS-Agent
+          source /opt/ros/jazzy/setup.bash
+          cmake -S . -B build -DUAGENT_USE_SYSTEM_FASTDDS=ON -DUAGENT_USE_SYSTEM_FASTCDR=ON
+          cmake --build build --parallel 3
+          cd ~/PX4-Autopilot
+          /usr/bin/python3 -m venv ~/px4env
+          source ~/px4env/bin/activate
+          pip install -q -r Tools/setup/requirements.txt 'setuptools<81' 'numpy<2'
+          git submodule update --init Tools/simulation/gz
+          make px4_sitl_default -j3
+          cmake --build build/px4_sitl_default --target px4_gz_plugins
+      - uses: actions/cache/save@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/PX4-Autopilot
+            ~/Micro-XRCE-DDS-Agent
+          key: sitl-noble-px4-1.16.0-agent-2.4.3-v1
+      - uses: actions/cache/restore@v4
+        id: messages
+        with:
+          key: px4-msgs-jazzy-392e831c-v1
+          path: |
+            ros2_ws/src/px4_msgs
+            ros2_ws/build/px4_msgs
+            ros2_ws/install/px4_msgs
+      - name: Build generated interfaces
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          sudo cmake --build ~/Micro-XRCE-DDS-Agent/build --target install
+          sudo ldconfig
+          bash scripts/build_ros.sh
+      - uses: actions/cache/save@v4
+        if: steps.messages.outputs.cache-hit != 'true'
+        with:
+          key: px4-msgs-jazzy-392e831c-v1
+          path: |
+            ros2_ws/src/px4_msgs
+            ros2_ws/build/px4_msgs
+            ros2_ws/install/px4_msgs
+      - name: Test ROS interfaces
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source ros2_ws/install/setup.bash
+          python3 -m pytest -q -m sitl
+          python3 -m pytest -q ros2_ws/src/padlock/test/{test_calibration,test_evaluation,test_flight}.py
+          source scripts/harmonic.sh
+          python3 scripts/doctor.py
+      - name: Verify streams and stationary calibration
+        id: calibration
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source ros2_ws/install/setup.bash
+          source scripts/harmonic.sh
+          xvfb-run -a python3 scripts/sitl.py calibrate --headless
+          grep -F '(640, 480)' results/sitl/*/nominal_00/streams.log
+      - name: Collect one profiled simulation
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source ros2_ws/install/setup.bash
+          source scripts/harmonic.sh
+          xvfb-run -a python3 scripts/sitl.py nominal_01 --profile --headless
+      - name: Inspect recorded timing even for an aborted trial
+        if: always()
+        run: |
+          export PYTHONPATH=ros2_ws/src/padlock
+          shopt -s nullglob
+          for trial in results/sitl/*/nominal_01; do
+            if [[ -f "$trial/ticks.csv" ]]; then
+              python3 -m padlock.timing --attempt "$trial" --output results/live-profile
+            fi
+          done
+          find results/sitl -type f \( -name mission.log -o -name assessment.json -o -name failure.txt -o -name attempt.json -o -name outcome.json \) -exec tail -n 40 -v {} + || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: timing-capture
+          path: |
+            results/sitl
+            !results/sitl/**/rootfs
+            results/live-profile
