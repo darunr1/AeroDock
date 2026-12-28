@@ -1,0 +1,115 @@
+{
+  "outcome": {
+    "scenario": "nominal_01",
+    "outcome": "COMPLETE",
+    "success": true,
+    "final_error_m": 0.00005,
+    "duration_s": 17.25,
+    "dropout_started_s": null,
+    "passed": true
+  },
+  "host": {
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "logical_cpus": 4,
+    "software_rendering": false,
+    "python": "3.12.16",
+    "numpy": "1.26.4",
+    "opencv": "4.10.0",
+    "opencv_threads": 1,
+    "timer": "clock_gettime(CLOCK_MONOTONIC)",
+    "timer_resolution_s": 1e-9
+  },
+  "probe_floor": {
+    "clock": "wall",
+    "n": 1000,
+    "missing_or_invalid": 0,
+    "p50_ms": 0.0001,
+    "p95_ms": 0.00011,
+    "p99_ms": 0.000121
+  },
+  "ticks": 346,
+  "guided_ticks": 212,
+  "saved_frames": 0,
+  "metrics": {
+    "detection": {
+      "clock": "wall",
+      "n": 212,
+      "missing_or_invalid": 0,
+      "p50_ms": 1.9665759999999999,
+      "p95_ms": 2.2526020499999992,
+      "p99_ms": 2.50742897
+    },
+    "supervisor": {
+      "clock": "wall",
+      "n": 346,
+      "missing_or_invalid": 0,
+      "p50_ms": 0.006209,
+      "p95_ms": 0.007849499999999999,
+      "p99_ms": 0.009106000000000003
+    },
+    "update_wall": {
+      "clock": "wall",
+      "n": 345,
+      "missing_or_invalid": 0,
+      "p50_ms": 1.8918240000118658,
+      "p95_ms": 2.2790124000096057,
+      "p99_ms": 2.592450040002632
+    },
+    "update_sim": {
+      "clock": "sim",
+      "n": 345,
+      "missing_or_invalid": 0,
+      "p50_ms": 50,
+      "p95_ms": 50.00000000000071,
+      "p99_ms": 50.00000000000071
+    },
+    "frame_delivery": {
+      "clock": "wall",
+      "n": 211,
+      "missing_or_invalid": 0,
+      "p50_ms": 2.0300620000028857,
+      "p95_ms": 2.3370984999999678,
+      "p99_ms": 2.6420464999944215
+    },
+    "frame_source": {
+      "clock": "sim",
+      "n": 211,
+      "missing_or_invalid": 0,
+      "p50_ms": 49.99999999999982,
+      "p95_ms": 50.00000000000071,
+      "p99_ms": 50.00000000000071
+    },
+    "observation_age": {
+      "clock": "sim",
+      "n": 212,
+      "missing_or_invalid": 0,
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "p99_ms": 0
+    },
+    "saved_frame_spacing": {
+      "clock": "sim",
+      "n": 0,
+      "missing_or_invalid": 0,
+      "p50_ms": null,
+      "p95_ms": null,
+      "p99_ms": null
+    },
+    "saved_frame_age": {
+      "clock": "sim",
+      "n": 0,
+      "missing_or_invalid": 0,
+      "p50_ms": null,
+      "p95_ms": null,
+      "p99_ms": null
+    }
+  },
+  "unavailable": [
+    "saved_frame_spacing",
+    "saved_frame_age"
+  ],
+  "source": "offline",
+  "scenario": "nominal_01"
+}

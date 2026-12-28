@@ -314,6 +314,9 @@ def main():
     )
     parser.add_argument("--headless", action="store_true")
     parser.add_argument(
+        "--profile", action="store_true", help="Time one diagnostic mission in memory"
+    )
+    parser.add_argument(
         "--record",
         action="store_true",
         help="Save time-stamped onboard views for a single trial",
@@ -327,6 +330,12 @@ def main():
         s.name for s in SCENARIOS if s.loss_phase
     ]:
         parser.error("Use a single interruption scenario for additional fault types")
+    if args.profile:
+        if args.case in ("suite", "calibrate"):
+            parser.error("Profile a single mission to keep suite timing unchanged")
+        os.environ["PADLOCK_PROFILE"] = "1"
+    else:
+        os.environ.pop("PADLOCK_PROFILE", None)
     if sys.platform != "linux":
         parser.error("Requires Ubuntu 24.04. Run scripts/doctor.py")
     if args.record:

@@ -89,6 +89,9 @@ def request(name, us):
 
 
 class Adapter:
+    profile = None
+    estimate = staticmethod(estimate)
+
     def __init__(self, node, base):
         self.node = node
         self.data = {}
@@ -102,6 +105,11 @@ class Adapter:
         self.clock_wall = 0.0
         self.broken = False
         self.last_image = 0
+        if os.getenv("PADLOCK_PROFILE") == "1":
+            from .timing import Profile
+
+            self.profile = Profile()
+            self.estimate = self.profile.timed(estimate, self.profile.detection_ms)
         self.deadlines = {
             "vehicle_status_v1": 1.5,
             "vehicle_land_detected": 2.5,
@@ -177,6 +185,8 @@ class Adapter:
         self.data[key] = (stamp, m, monotonic())
 
     def image(self, m):
+        if self.profile is not None:
+            self.profile.frame(stamp_ns(m) * 1e-9)
         t = stamp_ns(m)
         if t <= self.last_image:
             self.frames.clear()
@@ -238,7 +248,7 @@ class Adapter:
         if self.cached[0] != t:
             try:
                 cam = Intrinsics.read(info)
-                obs = estimate(
+                obs = self.estimate(
                     cam.gray(image), cam, t, self.data["vehicle_attitude"][1].q
                 )
             except (ValueError, cv2.error):
@@ -258,6 +268,9 @@ class Adapter:
 def run(io, case, flight, file, fault, recording=None):
     start = monotonic()
     report = start + 3
+    step = flight.step
+    if io.profile is not None:
+        step = io.profile.timed(step, io.profile.supervisor_ms)
     last = loss = epoch = prev_wall = prev_phase = None
     log = None
     while rclpy.ok() and monotonic() - start < 240:
@@ -322,7 +335,7 @@ def run(io, case, flight, file, fault, recording=None):
         ):
             flight.fail("wall stall")
             break
-        out = flight.step(now, s, obs)
+        out = step(now, s, obs)
         io.send(out)
         cmd = out.command
         row = dict(
@@ -380,6 +393,8 @@ def run(io, case, flight, file, fault, recording=None):
         last, prev_wall, prev_phase = now, wall, cmd.phase
         if flight.done:
             break
+    if io.profile is not None:
+        io.profile.save(Path(file.name).parent)
     if not flight.done:
         flight.fail("interrupted or wall timeout")
 

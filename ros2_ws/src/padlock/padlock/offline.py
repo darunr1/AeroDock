@@ -70,9 +70,14 @@ def advance(n, e, height, cmd, dt):
     return n, e, height
 
 
-def run_trial(case, directory, config=Config(), *, instrument=False):
+def run_trial(case, directory, config=Config(), *, instrument=False, profile=None):
     camera = Camera()
     mission = Mission(config)
+    observe, step = detect, mission.step
+    if profile is not None:
+        instrument = True
+        observe = profile.timed(detect, profile.detection_ms)
+        step = profile.timed(mission.step, profile.supervisor_ms)
     n, e, height = case.start_n, case.start_e, 0.0
     dt = 0.05
     loss_start = None
@@ -96,6 +101,7 @@ def run_trial(case, directory, config=Config(), *, instrument=False):
                 "error_m",
             ]
             + (["guided", "valid", "compute_ms"] if instrument else [])
+            + (["wall_s", "sim_s", "stamp_s"] if profile is not None else [])
         )
         for tick in range(int(mission.cfg.mission_s / dt) + 2):
             now = tick * dt
@@ -115,9 +121,14 @@ def run_trial(case, directory, config=Config(), *, instrument=False):
                 Phase.RECOVER,
             )
             if not lost and guided:
-                obs = detect(render(camera, n, e, height), now, camera)
+                image = render(camera, n, e, height)
+                if profile is not None:
+                    profile.frame(now)
+                obs = observe(image, now, camera)
             valid = mission.valid(obs, now)
-            cmd = mission.step(now, height, obs, landed=height == 0)
+            if profile is not None:
+                wall = perf_counter()
+            cmd = step(now, height, obs, landed=height == 0)
             compute_ms = (perf_counter() - begin) * 1000
             if lost:
                 stopped &= cmd.down == 0
@@ -138,6 +149,7 @@ def run_trial(case, directory, config=Config(), *, instrument=False):
                     hypot(n, e),
                 ]
                 + ([int(guided), int(valid), compute_ms] if instrument else [])
+                + ([wall, now, obs.stamp if obs else ""] if profile is not None else [])
             )
             if cmd.phase in (Phase.ABORT, Phase.COMPLETE):
                 break

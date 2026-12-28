@@ -28,6 +28,8 @@ The faster gain reduced median nominal duration by 1.80 s. Both settings met the
 
 The [seeded stress test](robustness.md) varies pose noise, frame loss and update intervals in a separate 100-case campaign.
 
+The [timing report](timing.md) separates detector and supervisor work, controller intervals, frame delivery and observation age. It includes commands for a new profile and archived logs.
+
 ## Failure analysis
 
 * In both timeout trials, the 3 s interruption exceeded the 2 s recovery budget. The faster controller entered recovery at 6.80 s and aborted at 8.80 s. The baseline aborted at 10.40 s. Both had zero requested descent during loss. Neither trial supplies a touchdown error. The remaining four interruptions per setting reacquired, repeated alignment and finished.
