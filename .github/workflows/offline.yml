@@ -15,6 +15,8 @@ jobs:
       PYTHONPATH: ros2_ws/src/padlock
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -31,6 +33,54 @@ jobs:
         run: |
           python -m padlock.timing --offline nominal_01 --output results/ci-timing
           python -m padlock.timing --attempt results/phase2/sitl/attempts/51843125751/nominal_01 --output results/ci-archive-timing
+      - name: Verify all 30 baseline trajectories with and without timing
+        run: |
+          python - <<'PY'
+          import csv
+          import math
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from zipfile import ZipFile
+          from io import TextIOWrapper
+          from padlock.mission import Config
+          from padlock.offline import SCENARIOS, run_trial
+          from padlock.timing import Profile, read_rows
+
+          def projected(rows):
+              return [{k: v for k, v in r.items() if k not in {"compute_ms", "wall_s", "sim_s", "stamp_s"}} for r in rows]
+
+          count = ticks = 0
+          with ZipFile("results/phase2/offline/ticks.zip") as archive, TemporaryDirectory() as td:
+              for name, gain in (("feedback", 1.2), ("baseline", 0.6)):
+                  for case in SCENARIOS:
+                      path = name + "/" + case.name + ".csv"
+                      with archive.open(path) as f:
+                          expected = projected(csv.DictReader(TextIOWrapper(f)))
+                      plain = projected(read_rows(Path("results/ci-comparison") / path))
+                      profile = Profile()
+                      result = run_trial(case, Path(td), Config(gain=gain), profile=profile)
+                      actual = read_rows(Path(td) / (case.name + ".csv"))
+                      assert result["passed"], (path, result)
+                      assert len(profile.supervisor_ms) == len(actual)
+                      assert len(profile.detection_ms) == sum(int(r["guided"]) and not int(r["dropout"]) for r in actual)
+                      assert all(r['sim_s'] == r['stamp_s'] for r in actual if r['stamp_s'])
+                      assert projected(actual) == plain, path
+                      assert len(expected) == len(plain), path
+                      for row, reference in zip(plain, expected):
+                          assert row.keys() == reference.keys(), path
+                          for key, value in row.items():
+                              if value != reference[key]:
+                                  assert math.isclose(float(value), float(reference[key]), rel_tol=0, abs_tol=1e-12), (path, key, value, reference[key])
+                      ticks += len(actual)
+                      count += 1
+          print(f"All {count} runs and {ticks} ticks match the archived trajectories and unprofiled runs.")
+          PY
+      - name: Inspect formatting and merge compatibility in the disposable checkout
+        run: |
+          git diff --check e59b34ac1c5128f142db4cb140022b8af9e5f757 HEAD
+          git merge-tree --write-tree --name-only HEAD 99a4c098556b588694083bfe12ce01b7b754609b
+          git merge-tree --write-tree --name-only HEAD 2dfd03b82245cd19f85f7e812e80663613b1fea4
+          python -m ruff format --diff ros2_ws/src/padlock/padlock/{timing,offline,sitl}.py ros2_ws/src/padlock/test/test_timing.py scripts/sitl.py || test "$?" = 1
       - name: Run seeded image-loop stress cases
         run: |
           python -m padlock.robustness --output results/ci-robustness
