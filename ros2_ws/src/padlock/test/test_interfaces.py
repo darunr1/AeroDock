@@ -151,3 +151,15 @@ def test_controller_never_publishes_before_independent_launch_release(
     sitl.run(adapter, SCENARIOS[0], flight, file, "missing", tmp_path)
     assert flight.reason == "startup timeout"
     assert not sent and not file.getvalue()
+
+
+def test_bridge_image_delivery_keeps_latest_complete_frame():
+    pytest.importorskip("rclpy")
+    from rclpy.qos import ReliabilityPolicy, HistoryPolicy
+    from padlock import check_streams, sitl
+
+    assert check_streams.IMAGE_QOS is sitl.IMAGE_QOS
+    assert sitl.IMAGE_QOS.reliability == ReliabilityPolicy.RELIABLE
+    assert sitl.IMAGE_QOS.history == HistoryPolicy.KEEP_LAST
+    assert sitl.IMAGE_QOS.depth == 1
+    assert sitl.LATEST_SAMPLE_QOS.reliability == ReliabilityPolicy.BEST_EFFORT

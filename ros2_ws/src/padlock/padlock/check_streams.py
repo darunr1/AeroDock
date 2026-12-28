@@ -9,6 +9,7 @@ from px4_msgs.msg import VehicleLocalPosition, VehicleStatus
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import CameraInfo, Image
 
+from .image_qos import IMAGE_QOS
 from .streams import StreamCheck, valid_image, valid_position
 
 
@@ -46,7 +47,8 @@ def main():
         (Image, "/padlock/image", image),
         (CameraInfo, "/padlock/camera_info", info),
     ):
-        node.create_subscription(message, topic, callback, latest)
+        qos = IMAGE_QOS if message is Image else latest
+        node.create_subscription(message, topic, callback, qos)
     try:
         deadline = monotonic() + 60.0
         while rclpy.ok() and monotonic() < deadline:

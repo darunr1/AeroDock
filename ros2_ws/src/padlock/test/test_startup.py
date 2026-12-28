@@ -37,9 +37,14 @@ def test_malformed_or_partial_release_fails_closed(tmp_path, data):
 
 def test_cpu_placement_respects_allowed_noncontiguous_cores():
     groups = cpu_groups([7, 3, 5, 11], True)
-    assert groups == {"control": [11], "simulation": [3, 5, 7]}
-    assert process_command("mission", ["foo"], groups) == ["taskset", "-c", "11", "foo"]
-    assert process_command("clock", ["foo"], groups) == ["taskset", "-c", "11", "foo"]
+    assert groups == {"control": [7, 11], "simulation": [3, 5, 7]}
+    assert process_command("mission", ["foo"], groups) == [
+        "taskset",
+        "-c",
+        "7,11",
+        "foo",
+    ]
+    assert process_command("clock", ["foo"], groups) == ["taskset", "-c", "7,11", "foo"]
     assert process_command("px4", ["foo"], groups) == ["taskset", "-c", "3,5,7", "foo"]
     assert cpu_groups([3, 5, 7], True) == {}
     assert cpu_groups([3, 5, 7, 11], False) == {}
@@ -71,3 +76,11 @@ def test_software_pacing_preserves_wall_status_freshness_margin():
     for rtf in (0.50, 0.55, 0.0, -1.0, float("nan")):
         with pytest.raises(ValueError):
             validate_software_pacing(rtf)
+
+
+def test_control_readers_can_run_concurrently_without_pinning_simulation_to_two_cpus():
+    groups = cpu_groups(range(4), True)
+    for name in ("mission", "streams", "agent", "clock"):
+        assert process_command(name, ["run"], groups)[2] == "2,3"
+    assert process_command("camera", ["run"], groups)[2] == "0,1,2"
+    assert set(groups["control"]) - set(groups["simulation"]) == {3}

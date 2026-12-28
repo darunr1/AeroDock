@@ -115,3 +115,29 @@ The new runner starts the independent stream checker, truth recorder and control
 - Run 52183097349: [trials](../results/phase2/sitl/campaigns/52183097349-trials.csv), [metrics](../results/phase2/sitl/campaigns/52183097349-metrics.csv), [events](../results/phase2/sitl/campaigns/52183097349-events.csv), [manifest](../results/phase2/sitl/campaigns/52183097349-manifest.json), [paired archive](https://github.com/darunr1/AeroDock/actions/runs/52183097349/artifacts/18005147641) SHA-256 124e9828043443c5ef3e85bdba4891068fee50cbfab09075160e1e77420c8524.
 
 The pinned [PX4 Commander source](https://github.com/PX4/PX4-Autopilot/blob/6ea3539157ca358c70a515878b77077af7d4611d/src/modules/commander/Commander.cpp) confirms the vehicle status publication period is 500 ms in simulated time, with additional reports on state changes. At 0.50 real-time factor that is a nominal one-second wall interval, exhausting the existing one-second smoke freshness deadline before any scheduler/transport jitter. Restoring the previously calibrated 0.60 target gives a nominal 0.833 s interval; using two rasterizer workers also restores the previously calibrated camera profile. The new pacing guard rejects profiles that leave less than ten percent of the unchanged freshness interval for jitter, and the smoke checker logs per-stream consecutive counts and last advancing interval/age. Unit regressions exercise the 0.50 boundary and restored 0.60 profile. The independently gated concurrent startup and CPU affinity remain in place. No deadline, mission/landing criteria, evidence or required job was relaxed. Actual hosted calibration and the complete flight campaign must still pass.
+
+
+### Camera delivery investigation, December 27
+
+Both hosted campaigns passed stationary calibration but failed flight validation.
+Each evaluator counted all 30 slots. Counts below give nominal and interruption
+passes in that order. The original job logs and per-attempt artifacts remain
+attached to each run.
+
+- [PR 3](https://github.com/darunr1/AeroDock/actions/runs/52187527310) had
+  feedback 4/10 and 2/5, baseline 5/10 and 4/5. Thirteen trials reported
+  empty telemetry and both nominal_05 attempts reported wall stalls.
+  [Paired archive](https://github.com/darunr1/AeroDock/actions/runs/52187527310/artifacts/18006324450).
+- [PR 5](https://github.com/darunr1/AeroDock/actions/runs/52187630860) had
+  feedback 9/10 and 3/5, baseline 9/10 and 3/5. Four trials reported empty
+  telemetry. Feedback nominal_00 lost the clock and baseline nominal_01 lost
+  telemetry or readiness. The missing-camera check passed, but the overall
+  diagnostics failed.
+  [Paired archive](https://github.com/darunr1/AeroDock/actions/runs/52187630860/artifacts/18007667404).
+
+A failed feedback batch showed an 8.086 s advancing image interval while status
+and camera intrinsics were still arriving about every 0.84 and 0.08 s.
+The new reliable image reader and overlapping CPU masks target transport loss
+and scheduling contention. Neither mechanism is proven to explain every gap.
+The independent launch checks, mission watchdogs and scoring remain unchanged.
+Only a complete new hosted run can validate this change.
