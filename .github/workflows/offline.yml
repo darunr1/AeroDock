@@ -30,7 +30,8 @@ jobs:
       - name: Run seeded image-loop stress cases
         run: |
           python -m padlock.robustness --output results/ci-robustness
-          cat results/ci-robustness/cases.csv
+          diff -u results/phase2/offline/robustness/summary.json results/ci-robustness/summary.json
+          diff -u results/phase2/offline/robustness/cases.csv results/ci-robustness/cases.csv
       - uses: actions/upload-artifact@v4
         if: always()
         with:
