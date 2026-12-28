@@ -17,6 +17,14 @@ import xml.etree.ElementTree as ET
 from padlock.offline import SCENARIOS
 from padlock.mission import Config
 from padlock.benchmark import recorded, score, read
+from padlock.startup import (
+    SOFTWARE_REAL_TIME_FACTOR,
+    cpu_groups,
+    host_snapshot,
+    process_command,
+    release,
+    validate_software_pacing,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 PX4 = Path(os.environ.get("PX4_DIR", Path.home() / "PX4-Autopilot")).resolve()
@@ -29,13 +37,14 @@ def output(*args):
 
 
 @contextmanager
-def processes(directory):
+def processes(directory, groups):
     procs = []
+    (directory / "host-before.json").write_text(json.dumps(host_snapshot(), indent=2))
 
     def start(name, *args):
         with (directory / (name + ".log")).open("x") as log:
             p = subprocess.Popen(
-                args,
+                process_command(name, args, groups),
                 cwd=ROOT,
                 stdout=log,
                 stderr=subprocess.STDOUT,
@@ -65,6 +74,9 @@ def processes(directory):
             time.sleep(delay)
         for p in procs:
             p.wait(timeout=5)
+        (directory / "host-after.json").write_text(
+            json.dumps(host_snapshot(), indent=2)
+        )
 
 
 def interrupt_agent(directory, agent, mission):
@@ -121,6 +133,7 @@ def configure_gazebo(work, models, software):
     shutil.copyfile(BUILD / "rootfs/gz_env.sh", env)
     if not software:
         return models
+    validate_software_pacing(SOFTWARE_REAL_TIME_FACTOR)
     # Software rasterization shares cores with PX4 and ROS on the hosted VM.
     # Keep the stock optics and mount, and read the resulting CameraInfo.
     camera = ET.parse(models / "mono_cam/model.sdf")
@@ -134,7 +147,7 @@ def configure_gazebo(work, models, software):
     shutil.copyfile(models / "mono_cam/model.config", work / "mono_cam/model.config")
     camera.write(work / "mono_cam/model.sdf")
     world = ET.parse(models.parent / "worlds/default.sdf")
-    world.find(".//physics/real_time_factor").text = "0.6"
+    world.find(".//physics/real_time_factor").text = str(SOFTWARE_REAL_TIME_FACTOR)
     world.write(work / "default.sdf")
     config = ET.parse(PX4 / "src/modules/simulation/gz_bridge/server.config")
     plugins = config.find("plugins")
@@ -169,6 +182,9 @@ def attempt(directory, case, gain, calibrate, fault):
         PX4_PARAM_COM_OF_LOSS_T="1.0",
         PX4_PARAM_COM_OBL_RC_ACT="4",
     )
+    groups = cpu_groups(
+        os.sched_getaffinity(0), os.getenv("PADLOCK_ISOLATE_CPUS") == "1"
+    )
     meta = dict(
         kind="calibration" if calibrate else "sitl",
         utc=datetime.now(timezone.utc).isoformat(),
@@ -178,6 +194,13 @@ def attempt(directory, case, gain, calibrate, fault):
         namespace=ns,
         fault=fault,
         software_rendering=os.getenv("LIBGL_ALWAYS_SOFTWARE") == "1",
+        software_target_rtf=SOFTWARE_REAL_TIME_FACTOR
+        if os.getenv("LIBGL_ALWAYS_SOFTWARE") == "1"
+        else None,
+        cpu_count=os.cpu_count(),
+        process_cpu_groups=groups,
+        rasterizer_threads=os.getenv("LP_NUM_THREADS"),
+        gallivm_perf=os.getenv("GALLIVM_PERF"),
         gazebo=output("gz", "sim", "--versions"),
         models=output("git", "-C", PX4 / "Tools/simulation/gz", "rev-parse", "HEAD"),
         messages=output(
@@ -199,7 +222,7 @@ def attempt(directory, case, gain, calibrate, fault):
     models = configure_gazebo(
         work, PX4 / "Tools/simulation/gz/models", meta["software_rendering"]
     )
-    with processes(directory) as start:
+    with processes(directory, groups) as start:
         if not calibrate:
             # Local ground station and tlog, with PX4 preflight checks intact.
             gcs = start(
@@ -227,7 +250,8 @@ def attempt(directory, case, gain, calibrate, fault):
             time.sleep(1)
         else:
             raise RuntimeError("world/model timeout")
-        start("camera", "ros2", "launch", "padlock", "camera.launch.py")
+        if fault != "bridge":
+            start("camera", "ros2", "launch", "padlock", "camera.launch.py")
         start(
             "clock",
             "ros2",
@@ -239,6 +263,26 @@ def attempt(directory, case, gain, calibrate, fault):
             "-r",
             "/world/default/clock:=/clock",
         )
+        # Start the read-only readiness checker, recorder and controller as
+        # soon as the world is available. The controller collects settling
+        # evidence but cannot publish until the separate launch release.
+        if not calibrate and fault != "bridge":
+            streams = start("streams", "ros2", "run", "padlock", "check_streams")
+            truth = directory / "truth.csv"
+            logger = start("truth", sys.executable, "simulation/truth.py", truth)
+            mission = start(
+                "mission",
+                "ros2",
+                "run",
+                "padlock",
+                "sitl",
+                case.name,
+                directory,
+                "--gain",
+                str(gain),
+                "--fault",
+                "missing" if fault == "telemetry" else fault,
+            )
         east, north = (8, 8) if calibrate else (-case.start_e, -case.start_n)
         spawn = start(
             "spawn",
@@ -251,7 +295,35 @@ def attempt(directory, case, gain, calibrate, fault):
         )
         if spawn.wait(timeout=45):
             raise RuntimeError("spawn failed")
-        if start("streams", "ros2", "run", "padlock", "check_streams").wait(timeout=75):
+        if calibrate or fault == "bridge":
+            stream_args = ["ros2", "run", "padlock", "check_streams"]
+            if fault == "bridge":
+                stream_args.append("--expect-missing-camera")
+            streams = start("streams", *stream_args)
+        stream_status = streams.wait(timeout=75)
+        if fault == "bridge":
+            # No mission process is started in this diagnostic. The read-only
+            # checker retains its full original observation window.
+            report = (directory / "streams.log").read_text(errors="replace")
+            camera_started = (directory / "camera.log").exists()
+            mission_started = (directory / "mission.log").exists()
+            released = (directory / "startup-ready.json").exists()
+            result = {
+                "stream_exit": stream_status,
+                "camera_bridge_started": camera_started,
+                "mission_started": mission_started,
+                "launch_released": released,
+                "passed": stream_status == 0
+                and "Missing camera diagnostic: passed=True" in report
+                and not camera_started
+                and not mission_started
+                and not released,
+            }
+            (directory / "bridge.json").write_text(json.dumps(result, indent=2))
+            if not result["passed"]:
+                raise RuntimeError("Missing-camera negative readiness not confirmed")
+            return
+        if stream_status:
             raise RuntimeError("stream check failed")
         if calibrate:
             proc = start(
@@ -266,32 +338,28 @@ def attempt(directory, case, gain, calibrate, fault):
             return
         if gcs.poll() is not None:
             raise RuntimeError("MAVProxy exited before preflight. Inspect gcs.log")
-        truth = directory / "truth.csv"
-        logger = start("truth", sys.executable, "simulation/truth.py", truth)
+        initial_truth = truth.stat().st_size if truth.exists() else 0
         for _ in range(100):
-            if truth.exists() and truth.stat().st_size > 100:
-                break
             if logger.poll() is not None:
                 raise RuntimeError("truth sink exited")
+            if truth.exists() and truth.stat().st_size > max(100, initial_truth):
+                break
             time.sleep(0.1)
         else:
             raise RuntimeError("missing Gazebo evaluation poses")
-        mission = start(
-            "mission",
-            "ros2",
-            "run",
-            "padlock",
-            "sitl",
-            case.name,
+        if mission.poll() is not None:
+            raise RuntimeError("mission exited before launch release")
+        release(
             directory,
-            "--gain",
-            str(gain),
-            "--fault",
-            "missing" if fault == "telemetry" else fault,
+            ns,
+            pad_spawned=True,
+            streams_passed=True,
+            truth_receiving=True,
+            gcs_running=gcs.poll() is None,
         )
         if fault == "telemetry":
             return interrupt_agent(directory, agent, mission)
-        if mission.wait(timeout=260):
+        if mission.wait(timeout=380):
             raise RuntimeError("mission exited without landing confirmation")
 
 
@@ -309,7 +377,7 @@ def main():
     )
     parser.add_argument(
         "--fault",
-        choices=["missing", "stale", "wrong", "invalid", "telemetry"],
+        choices=["missing", "stale", "wrong", "invalid", "telemetry", "bridge"],
         default="missing",
     )
     parser.add_argument("--headless", action="store_true")
@@ -323,7 +391,9 @@ def main():
         parser.error("--batch requires suite")
     if args.fault == "telemetry" and args.case != "nominal_08":
         parser.error("Use nominal_08 for the dedicated telemetry-loss diagnostic")
-    if args.fault not in ("missing", "telemetry") and args.case not in [
+    if args.fault == "bridge" and args.case != "nominal_00":
+        parser.error("Use nominal_00 for the dedicated missing-camera diagnostic")
+    if args.fault not in ("missing", "telemetry", "bridge") and args.case not in [
         s.name for s in SCENARIOS if s.loss_phase
     ]:
         parser.error("Use a single interruption scenario for additional fault types")
@@ -387,7 +457,7 @@ def main():
             print(exc, file=sys.stderr)
             (trial / "failure.txt").write_text(str(exc))
             failed = True
-        if args.case != "calibrate" and args.fault != "telemetry":
+        if args.case != "calibrate" and args.fault not in ("telemetry", "bridge"):
             ticks, outcome = recorded(directory, case, gain, args.fault)
             row = score(
                 case, ticks, outcome, "baseline" if args.baseline else "feedback", True

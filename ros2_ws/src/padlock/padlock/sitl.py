@@ -11,7 +11,7 @@ from time import monotonic
 
 import cv2
 import rclpy
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import CameraInfo, Image
 from px4_msgs.msg import (
@@ -28,8 +28,10 @@ from .check_streams import stamp_ns
 from .flight import Flight, GroundCheck, State, inject
 from .mission import Config, Mission, Phase
 from .offline import SCENARIOS
-from .perception import Intrinsics, estimate, rotation
-from .streams import valid_position
+from .perception import Intrinsics, estimate, prepare_detector, rotation
+from .image_qos import IMAGE_QOS
+from .streams import valid_image, valid_position
+from .startup import host_snapshot, released
 
 COMMANDS = {
     "mode": (VehicleCommand.VEHICLE_CMD_DO_SET_MODE, 1.0, 6.0),
@@ -37,6 +39,12 @@ COMMANDS = {
     "land": (VehicleCommand.VEHICLE_CMD_NAV_LAND, 0.0, 0.0),
 }
 GUIDED = {Phase.ACQUIRE, Phase.ALIGN, Phase.DESCEND, Phase.RECOVER}
+# These are separate wall budgets; no watchdog or simulated mission limit changes.
+STARTUP_WALL_S = 120
+ACTIVE_WALL_S = 240
+# Clock and camera are latest-value streams. Queued old image/clock samples
+# should not consume the controller's wall-time budget after a scheduler stall.
+LATEST_SAMPLE_QOS = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
 
 
 def namespace():
@@ -91,10 +99,12 @@ def request(name, us):
 class Adapter:
     def __init__(self, node, base):
         self.node = node
+        # Keep the vision worker from competing with Gazebo/PX4 on hosted CPUs.
+        cv2.setNumThreads(1)
         self.data = {}
         self.bad = set()
         self.duplicates = set()
-        self.ground = GroundCheck()
+        self.ground = GroundCheck(dwell_s=5.0)
         self.ack = ""
         self.frames = []
         self.cached = (None, None)
@@ -124,15 +134,13 @@ class Adapter:
             self.on_ack,
             qos_profile_sensor_data,
         )
-        node.create_subscription(Clock, "/clock", self.clock, qos_profile_sensor_data)
-        node.create_subscription(
-            Image, "/padlock/image", self.image, qos_profile_sensor_data
-        )
+        node.create_subscription(Clock, "/clock", self.clock, LATEST_SAMPLE_QOS)
+        node.create_subscription(Image, "/padlock/image", self.image, IMAGE_QOS)
         node.create_subscription(
             CameraInfo,
             "/padlock/camera_info",
             lambda m: self.save("info", m, stamp_ns(m)),
-            qos_profile_sensor_data,
+            LATEST_SAMPLE_QOS,
         )
         self.mode = node.create_publisher(
             OffboardControlMode, base + "in/offboard_control_mode", 1
@@ -178,8 +186,13 @@ class Adapter:
 
     def image(self, m):
         t = stamp_ns(m)
-        if t <= self.last_image:
+        if t <= 0 or t < self.last_image:
             self.frames.clear()
+            self.cached = (None, None)
+            return
+        if t == self.last_image:
+            # A duplicate is not a fresh frame; retain the original until its
+            # source timestamp expires. Do not resurrect frames after regression.
             return
         self.last_image = t
         self.frames = (self.frames + [m])[-4:]
@@ -224,17 +237,36 @@ class Adapter:
             pos.z_reset_counter,
             pos.heading_good_for_control,
             settled,
+            self.camera_sample(self.sim, wall) is not None,
         )
 
-    def observe(self, now):
+    def camera_sample(self, now, wall):
         frames = [m for m in self.frames if 0 <= now - stamp_ns(m) * 1e-9 <= 0.2]
         if not frames or "info" not in self.data or "info" in self.bad:
             return None
-        info_ns, info, wall = self.data["info"]
+        info_ns, info, info_wall = self.data["info"]
         image = frames[-1]
         t = stamp_ns(image) * 1e-9
-        if monotonic() - wall > 1 or abs(t - info_ns * 1e-9) > 0.25:
+        if wall - info_wall > 1 or abs(t - info_ns * 1e-9) > 0.25:
             return None
+        # A fresh timestamp is not enough: reject malformed image or intrinsics
+        # before the flight adapter permits the initial arm request.
+        try:
+            cam = Intrinsics.read(info)
+        except ValueError:
+            return None
+        if not valid_image(image) or (image.width, image.height) != (
+            cam.width,
+            cam.height,
+        ):
+            return None
+        return image, info, t
+
+    def observe(self, now):
+        sample = self.camera_sample(now, monotonic())
+        if sample is None:
+            return None
+        image, info, t = sample
         if self.cached[0] != t:
             try:
                 cam = Intrinsics.read(info)
@@ -255,27 +287,50 @@ class Adapter:
             self.cmd.publish(request(out.request, us))
 
 
-def run(io, case, flight, file, fault, recording=None):
+def run(io, case, flight, file, fault, directory, recording=None):
     start = monotonic()
     report = start + 3
     last = loss = epoch = prev_wall = prev_phase = None
-    log = None
-    while rclpy.ok() and monotonic() - start < 240:
+    log = active_start = None
+    launch_released = False
+    while rclpy.ok():
+        wall = monotonic()
+        if active_start is None and wall - start > STARTUP_WALL_S:
+            flight.fail("startup timeout")
+            break
+        if active_start is not None and wall - active_start > ACTIVE_WALL_S:
+            flight.fail("interrupted or wall timeout")
+            break
         rclpy.spin_once(io.node, timeout_sec=0.02)
         now, wall = io.sim, monotonic()
         if io.broken or (last is not None and wall - io.clock_wall > 0.5):
+            print(
+                "Clock failure:",
+                "regression",
+                io.broken,
+                "clock_age_wall_s",
+                round(wall - io.clock_wall, 3),
+                flush=True,
+            )
             flight.fail("Gazebo clock lost")
             break
         if last is not None and now - last < 0.049:
             continue
         s = io.state(wall)
         if last is None:
+            if not launch_released and released(
+                directory, os.environ["PX4_UXRCE_DDS_NS"]
+            ):
+                launch_released = True
+                print("Independent launch prerequisites passed", flush=True)
             if wall >= report:
                 print(
                     "Startup",
                     s,
                     "sim",
                     now,
+                    "launch_released",
+                    launch_released,
                     "received",
                     list(io.data),
                     "invalid",
@@ -291,28 +346,28 @@ def run(io, case, flight, file, fault, recording=None):
                     flush=True,
                 )
                 report = wall + 5
-            if wall - start > 60:
-                flight.fail("startup timeout")
-                break
             if not (
-                now
+                launch_released
+                and now
                 and s
                 and s.ready
                 and s.settled
-                and io.frames
-                and "info" in io.data
+                and s.camera_ready
                 and wall - io.clock_wall < 0.5
             ):
                 continue
             if not all(p.get_subscription_count() for p in (io.mode, io.cmd, io.sp)):
                 continue
             epoch = now
+            active_start = wall
         m = flight.mission
         if loss is None and m.phase == case.loss_phase and now - m.entered >= 0.25:
             loss = now
         lost = loss is not None and now - loss < case.loss_seconds
         guided = m.phase in GUIDED
+        observation_start = monotonic()
         obs = io.observe(now) if guided and s.heading_ready else None
+        observation_s = monotonic() - observation_start
         if lost:
             obs = inject(obs, fault)
         valid = m.valid(obs, now)
@@ -320,6 +375,20 @@ def run(io, case, flight, file, fault, recording=None):
         if wall - io.clock_wall > 0.35 or (
             last is not None and wall - prev_wall > 0.35
         ):
+            print(
+                "Wall watchdog:",
+                "phase",
+                m.phase.value,
+                "observation_wall_s",
+                round(observation_s, 4),
+                "sim_delta_s",
+                round(now - last, 4) if last is not None else None,
+                "clock_age_wall_s",
+                round(wall - io.clock_wall, 3),
+                "tick_gap_wall_s",
+                round(wall - prev_wall, 3) if prev_wall is not None else None,
+                flush=True,
+            )
             flight.fail("wall stall")
             break
         out = flight.step(now, s, obs)
@@ -329,6 +398,7 @@ def run(io, case, flight, file, fault, recording=None):
             time_s=now - epoch,
             sim_s=now,
             wall_s=wall - start,
+            observation_wall_s=observation_s,
             phase=cmd.phase.value,
             dropout=int(lost),
             guided=int(guided),
@@ -355,6 +425,8 @@ def run(io, case, flight, file, fault, recording=None):
             heading_ready=int(s.heading_ready),
             preflight=int(s.preflight),
             settled=int(s.settled),
+            camera_ready=int(s.camera_ready),
+            launch_released=int(launch_released),
             speed_mps=io.speed,
             down_cos=io.down_cos,
         )
@@ -382,6 +454,10 @@ def run(io, case, flight, file, fault, recording=None):
             break
     if not flight.done:
         flight.fail("interrupted or wall timeout")
+    if flight.reason:
+        (directory / "host-at-abort.json").write_text(
+            json.dumps(host_snapshot(), indent=2)
+        )
 
 
 def main():
@@ -395,6 +471,9 @@ def main():
     args = parser.parse_args()
     cv2.setNumThreads(1)
     base = namespace()
+    before = monotonic()
+    prepare_detector()
+    print("Vision startup self-test seconds", monotonic() - before, flush=True)
     case = next(c for c in SCENARIOS if c.name == args.case)
     flight = Flight(Mission(Config(gain=args.gain)))
     rclpy.init()
@@ -410,7 +489,15 @@ def main():
 
                 recording = Recording(args.directory)
                 stack.callback(recording.close)
-            run(Adapter(node, base), case, flight, file, args.fault, recording)
+            run(
+                Adapter(node, base),
+                case,
+                flight,
+                file,
+                args.fault,
+                args.directory,
+                recording,
+            )
         result = dict(
             outcome=flight.mission.phase.value,
             reason=flight.reason,

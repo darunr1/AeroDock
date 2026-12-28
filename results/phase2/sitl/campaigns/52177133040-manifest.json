@@ -1,0 +1,167 @@
+{
+  "kind": "sitl",
+  "utc": "2026-12-27T22:07:18.728317+00:00",
+  "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+  "python": "3.12.16",
+  "opencv": "4.10.0",
+  "numpy": "1.26.4",
+  "matplotlib": "3.10.3",
+  "inputs": [
+    "results/paired/feedback",
+    "results/paired/baseline"
+  ],
+  "seed": null,
+  "configs": {
+    "feedback": {
+      "tag_id": 0,
+      "takeoff_m": 3.0,
+      "max_age_s": 0.2,
+      "dwell_s": 0.5,
+      "acquire_s": 5.0,
+      "recover_s": 2.0,
+      "mission_s": 90.0,
+      "align_m": 0.08,
+      "max_speed": 0.6,
+      "gain": 1.2,
+      "descent_speed": 0.3,
+      "handoff_m": 0.55
+    },
+    "baseline": {
+      "tag_id": 0,
+      "takeoff_m": 3.0,
+      "max_age_s": 0.2,
+      "dwell_s": 0.5,
+      "acquire_s": 5.0,
+      "recover_s": 2.0,
+      "mission_s": 90.0,
+      "align_m": 0.08,
+      "max_speed": 0.6,
+      "gain": 0.6,
+      "descent_speed": 0.3,
+      "handoff_m": 0.55
+    }
+  },
+  "scenarios": [
+    {
+      "name": "nominal_00",
+      "start_n": 0,
+      "start_e": 0,
+      "loss_phase": null,
+      "loss_seconds": 0.0
+    },
+    {
+      "name": "nominal_01",
+      "start_n": 0.6,
+      "start_e": 0.4,
+      "loss_phase": null,
+      "loss_seconds": 0.0
+    },
+    {
+      "name": "nominal_02",
+      "start_n": -0.6,
+      "start_e": 0.4,
+      "loss_phase": null,
+      "loss_seconds": 0.0
+    },
+    {
+      "name": "nominal_03",
+      "start_n": 0.6,
+      "start_e": -0.4,
+      "loss_phase": null,
+      "loss_seconds": 0.0
+    },
+    {
+      "name": "nominal_04",
+      "start_n": -0.6,
+      "start_e": -0.4,
+      "loss_phase": null,
+      "loss_seconds": 0.0
+    },
+    {
+      "name": "nominal_05",
+      "start_n": 0.9,
+      "start_e": 0,
+      "loss_phase": null,
+      "loss_seconds": 0.0
+    },
+    {
+      "name": "nominal_06",
+      "start_n": 0,
+      "start_e": -0.8,
+      "loss_phase": null,
+      "loss_seconds": 0.0
+    },
+    {
+      "name": "nominal_07",
+      "start_n": -0.9,
+      "start_e": 0.2,
+      "loss_phase": null,
+      "loss_seconds": 0.0
+    },
+    {
+      "name": "nominal_08",
+      "start_n": 0.4,
+      "start_e": 0.9,
+      "loss_phase": null,
+      "loss_seconds": 0.0
+    },
+    {
+      "name": "nominal_09",
+      "start_n": -0.3,
+      "start_e": -0.9,
+      "loss_phase": null,
+      "loss_seconds": 0.0
+    },
+    {
+      "name": "align_short",
+      "start_n": 0.7,
+      "start_e": 0.3,
+      "loss_phase": "ALIGN",
+      "loss_seconds": 0.35
+    },
+    {
+      "name": "align_long",
+      "start_n": -0.8,
+      "start_e": 0.5,
+      "loss_phase": "ALIGN",
+      "loss_seconds": 1.0
+    },
+    {
+      "name": "descent_short",
+      "start_n": 0.5,
+      "start_e": -0.5,
+      "loss_phase": "DESCEND",
+      "loss_seconds": 0.25
+    },
+    {
+      "name": "descent_long",
+      "start_n": -0.5,
+      "start_e": -0.7,
+      "loss_phase": "DESCEND",
+      "loss_seconds": 1.5
+    },
+    {
+      "name": "descent_timeout",
+      "start_n": 0.3,
+      "start_e": 0.4,
+      "loss_phase": "DESCEND",
+      "loss_seconds": 3.0
+    }
+  ],
+  "source_sha256": {
+    "__init__.py": "f24c0a5743975bfee7571bd25c4222066105c597afe0f6b86205089287186899",
+    "benchmark.py": "2b4485e718ed3987ffa7ddf498072bf501ad047013a13cf3e37fccb407b15092",
+    "check_streams.py": "6dcc73b17f67554e3cded499f7a6f54ff8ba789d47da13f91e8285b2f4a48503",
+    "flight.py": "9467f6441f5ebab397f07271eaf5d9d0178e885153ffcaeb5c638c2d752c9a44",
+    "frames.py": "afca21208faec16efb41b9b4be777a14049feb182637c1b62325dc612e43a5ec",
+    "mission.py": "06e155edbfeadfb76136b1784aa77bcb5e736c486df95164f3d834ec0aaf49ea",
+    "offline.py": "65eff1f500dfa28634e7214d1ab9c67216a036cb7cdc8fb8f61c0a83a964e103",
+    "perception.py": "03f96f6294726027eeebdea5b61fa1f350846bd1b3d2b8f32bf0501ad34190b4",
+    "plots.py": "9e0eb6a26f31bef8406ca3aa1b93e2306dae6710173ded96441f7b6d9fcc04b7",
+    "recording.py": "b33bc0f1758a70ad9e0fb2334f63b159cc19f3b6edf6ea3d8000c5f311f5ad8f",
+    "sitl.py": "0f804dfa373c5a1499a06519d9fe0b0ebc74cc3db915fca782fc7ccca7f54a7d",
+    "streams.py": "d68ddde31f4c3d7fd2b1bd5c443b555c4c22de6cb4b9c3341cebfd1249a6b13f",
+    "vision.py": "94c0b423a5cefa7c8114542324d0e213a3e095a4025b8d18c9d8b0b36b90022b"
+  },
+  "revision": "3be2d71a1a29692493010fafcc72948ca8f0c573"
+}

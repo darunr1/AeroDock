@@ -258,6 +258,18 @@ def recorded(directory, case, gain, fault="missing"):
     return ticks, result
 
 
+def incomplete_slots(rows, logs, runs):
+    """Account for both controllers independently of feedback performance."""
+    outcomes = {(row["controller"], row["scenario"]): row["outcome"] for row in rows}
+    return [
+        (label, case.name)
+        for label, _ in runs
+        for case in SCENARIOS
+        if not logs.get((label, case.name))
+        or outcomes.get((label, case.name)) not in ("COMPLETE", "ABORT")
+    ]
+
+
 def main():
     import matplotlib
 
@@ -350,6 +362,11 @@ def main():
     error_distribution(out, rows, meta["kind"])
     print(out)
     print((out / "metrics.csv").read_text())
+    if sitl and len(runs) == 2:
+        missing = incomplete_slots(rows, logs, runs)
+        if missing:
+            print("Incomplete paired SITL slots:", missing)
+            return 1
     primary = summary[0]
     return int(
         not (

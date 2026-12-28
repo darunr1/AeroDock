@@ -133,3 +133,30 @@ def test_replay_confirmed_flight_and_reject_broken_handoff(tmp_path):
     ticks, result = recorded(folder, SCENARIOS[-2], 1.2)
     assert result["outcome"] == "FAILED" and "telemetry" in result["reason"]
     assert flight_events(ticks)["confirmed_s"] is None
+
+
+@pytest.mark.parametrize("label", ["baseline", "feedback"])
+def test_paired_campaign_requires_every_execution(label):
+    from padlock.benchmark import incomplete_slots
+
+    runs = [("feedback", 1.2), ("baseline", 0.6)]
+    rows = [
+        dict(
+            controller=name,
+            scenario=c.name,
+            outcome="ABORT" if c.name == "descent_timeout" else "COMPLETE",
+        )
+        for name, _ in runs
+        for c in SCENARIOS
+    ]
+    logs = {(r["controller"], r["scenario"]): [{}] for r in rows}
+    assert len(logs) == 30 and incomplete_slots(rows, logs, runs) == []
+    key = label, "nominal_05"
+    logs[key] = []
+    assert incomplete_slots(rows, logs, runs) == [key]
+    logs[key] = [{}]
+    row = next(r for r in rows if (r["controller"], r["scenario"]) == key)
+    row["outcome"] = "FAILED"
+    assert incomplete_slots(rows, logs, runs) == [key]
+    rows.remove(row)
+    assert incomplete_slots(rows, logs, runs) == [key]
