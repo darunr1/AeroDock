@@ -29,6 +29,7 @@ from .flight import Flight, GroundCheck, State, inject
 from .mission import Config, Mission, Phase
 from .offline import SCENARIOS
 from .perception import Intrinsics, estimate, rotation
+from .image_qos import IMAGE_QOS
 from .streams import valid_image, valid_position
 from .startup import host_snapshot, released
 
@@ -134,7 +135,7 @@ class Adapter:
             qos_profile_sensor_data,
         )
         node.create_subscription(Clock, "/clock", self.clock, LATEST_SAMPLE_QOS)
-        node.create_subscription(Image, "/padlock/image", self.image, LATEST_SAMPLE_QOS)
+        node.create_subscription(Image, "/padlock/image", self.image, IMAGE_QOS)
         node.create_subscription(
             CameraInfo,
             "/padlock/camera_info",

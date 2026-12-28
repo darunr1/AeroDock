@@ -11,6 +11,7 @@ from rclpy.qos import QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from rclpy.utilities import remove_ros_args
 from sensor_msgs.msg import CameraInfo, Image
 
+from .image_qos import IMAGE_QOS
 from .streams import StreamCheck, missing_camera_only, valid_image, valid_position
 
 
@@ -60,7 +61,9 @@ def main():
     ):
         # Preserve the deeper subscription queue for the negative diagnostic,
         # which records whether any camera or armed status was ever received.
-        qos = qos_profile_sensor_data if args.expect_missing_camera else latest
+        qos = IMAGE_QOS if message is Image else latest
+        if args.expect_missing_camera:
+            qos = qos_profile_sensor_data
         node.create_subscription(message, topic, callback, qos)
     try:
         deadline = monotonic() + 60.0

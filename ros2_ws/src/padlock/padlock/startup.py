@@ -60,11 +60,11 @@ def released(directory, namespace):
 
 
 def cpu_groups(allowed, isolate):
-    """Reserve a core for ROS control/clock/DDS; leave other cores for SITL."""
+    """Leave one CPU free of simulation work and a second for control bursts."""
     cpus = sorted(set(allowed))
     if not isolate or len(cpus) < 4:
         return {}
-    return {"control": cpus[-1:], "simulation": cpus[:-1]}
+    return {"control": cpus[-2:], "simulation": cpus[:-1]}
 
 
 def process_command(name, args, groups):
