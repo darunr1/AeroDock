@@ -25,6 +25,7 @@ jobs:
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m ruff check ros2_ws/src/padlock scripts simulation
       - run: python -m pytest -q -m "not sitl"
+      - run: python -m pytest -q -s ros2_ws/src/padlock/test/test_calibration.py
       - run: python -m padlock.offline --output results/ci-regression
       - run: python -m padlock.benchmark --output results/ci-comparison
       - uses: actions/upload-artifact@v4
@@ -32,3 +33,16 @@ jobs:
         with:
           name: offline-evidence
           path: results/ci-*
+
+  perception-legacy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Replay Gazebo fixtures with the OpenCV 4.6 contrib API
+        run: |
+          python -m pip install --only-binary=:all: numpy==1.26.4 opencv-contrib-python-headless==4.6.0.66 pytest==8.4.2
+          python -m pytest -q -s ros2_ws/src/padlock/test/test_calibration.py
