@@ -165,3 +165,23 @@ requests faster shader compilation at the possible expense of steady-state
 speed. Observation time is logged separately from tick gaps. These are
 hypotheses, not proof of the cause. No warm-up flight, retry, deadline change
 or scoring exemption is used. Full calibration and all live checks must pass.
+
+
+### December 27, failed preflight batches
+
+[PR 3](https://github.com/darunr1/AeroDock/actions/runs/52210291843) passed
+25/30 planned slots. Baseline batch 2 failed before flight. The evaluator
+returned success because it enforced primary performance alone.
+[PR 5](https://github.com/darunr1/AeroDock/actions/runs/52210300052) passed
+20/30. Baseline batch 1 and feedback batch 2 failed before flight. Both
+diagnostics jobs passed. All 45 executed slots passed. The missing 15 slots
+remain failures. The original per-job logs and archives are linked above.
+
+The three failing readiness checks logged status intervals of 1.529, 1.612
+and 1.533 wall seconds. Image intervals were 0.154, 0.164 and 0.151 seconds.
+At 20 simulated frames per second these intervals suggest slow simulation.
+The hosted profile restores normal shader optimization and uses three raster
+workers. Keep the one-second freshness limit and all flight gates unchanged.
+The paired evaluator now rejects incomplete executions for either controller
+after writing evidence, including when feedback alone meets all performance
+criteria. The hosted campaigns must verify the revised profile.
