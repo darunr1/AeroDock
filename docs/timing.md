@@ -84,6 +84,46 @@ The launcher restricts profiling to a single mission. The optional
 Record whether it was enabled when comparing runs. Keep the attempt's
 `ticks.csv`, `profile.json` and optional `frames.csv` together.
 
+### Gazebo without recording
+
+[Run 52381663728](https://github.com/darunr1/AeroDock/actions/runs/52381663728) · [Revision e7064aa](https://github.com/darunr1/AeroDock/commit/e7064aa197d5835ca6066231c0153651e39a0404) · [Timing and outcome](../results/phase2/sitl/timing/52381663728-nominal_01.json)
+
+The software-rendered PX4 and Gazebo diagnostic completed with confirmed touchdown and disarm. The 579 updates cover 30.056 s of simulation. The controller updated every 52 ms of simulator time at the median, while the host took 86.66 ms between updates. Detection ran 220 times in 240 guided ticks because a fresh observation can be reused. Recording was off, so saved-frame metrics are unavailable.
+
+| Metric | Clock | Samples | Missing or invalid | p50 (ms) | p95 (ms) | p99 (ms) |
+|---|---|---:|---:|---:|---:|---:|
+| Detection | Wall | 220 | 0 | 2.409 | 5.039 | 14.506 |
+| Supervisor | Wall | 579 | 0 | 0.019750 | 0.029235 | 0.036737 |
+| Controller interval | Wall | 578 | 0 | 86.663 | 88.248 | 93.147 |
+| Controller interval | Simulation | 578 | 0 | 52.000 | 52.000 | 52.000 |
+| Camera callback interval | Wall | 596 | 0 | 84.213 | 167.000 | 172.644 |
+| Image timestamp interval | Simulation | 596 | 0 | 52.000 | 100.000 | 100.000 |
+| Observation age | Simulation | 240 | 0 | 56.000 | 84.200 | 122.440 |
+
+Ubuntu 24.04, AMD EPYC 9V45 96-Core Processor (4 logical CPUs exposed), Python 3.12.3, NumPy 1.26.4, OpenCV 4.6.0 (1 thread). Median probe floor 0.000100 ms.
+
+### Gazebo with recording
+
+[Run 52383875503](https://github.com/darunr1/AeroDock/actions/runs/52383875503) · [Revision 5a041ac](https://github.com/darunr1/AeroDock/commit/5a041ac9ea61098b1fe2f9e5e1f065143d74d0d0) · [Timing and outcome](../results/phase2/sitl/timing/52383875503-nominal_01.json)
+
+The second diagnostic used the same scenario with `--record` added to the command above. Touchdown and disarm were confirmed. The recorder retained 301 images from 611 callbacks. The source intervals include all delivered frames, while the saved-frame intervals only describe the selected images.
+
+| Metric | Clock | Samples | Missing or invalid | p50 (ms) | p95 (ms) | p99 (ms) |
+|---|---|---:|---:|---:|---:|---:|
+| Detection | Wall | 229 | 0 | 3.312 | 5.053 | 14.961 |
+| Supervisor | Wall | 578 | 0 | 0.015484 | 0.023315 | 0.048508 |
+| Controller interval | Wall | 577 | 0 | 86.665 | 88.070 | 96.929 |
+| Controller interval | Simulation | 577 | 0 | 52.000 | 52.000 | 52.000 |
+| Camera callback interval | Wall | 610 | 0 | 83.927 | 164.504 | 173.813 |
+| Image timestamp interval | Simulation | 610 | 0 | 52.000 | 100.000 | 100.000 |
+| Observation age | Simulation | 242 | 0 | 56.000 | 83.800 | 126.360 |
+| Saved frame spacing | Simulation | 300 | 0 | 100.000 | 148.200 | 200.000 |
+| Saved frame age | Simulation | 301 | 0 | 52.000 | 76.000 | 80.000 |
+
+Ubuntu 24.04, Intel(R) Xeon(R) 6973P-C (4 logical CPUs exposed), Python 3.12.3, NumPy 1.26.4, OpenCV 4.6.0 (1 thread). Median probe floor 0.000107 ms.
+
+These single attempts are outside the scored campaign. They used different hosts and revisions, so subtracting the two runs cannot isolate recorder overhead. The JSON files preserve the capture settings and revision, assessment, outcome and timing export. Raw logs are in the time-limited Actions artifacts linked from those files.
+
 ## How to read the metrics
 
 | Metric | Clock | Measurement |

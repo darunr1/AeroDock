@@ -1,0 +1,167 @@
+{
+  "run_id": 52383875503,
+  "artifact_url": "https://github.com/darunr1/AeroDock/actions/runs/52383875503/artifacts/18086758814",
+  "artifact_sha256": "9105137e1faf8b6d804ebaca3d9a3102f98bef4f1a2032c06193c81d45f36c21",
+  "attempt": {
+    "kind": "sitl",
+    "utc": "2026-12-28T20:59:04.117367+00:00",
+    "case": {
+      "name": "nominal_01",
+      "start_n": 0.6,
+      "start_e": 0.4,
+      "loss_phase": null,
+      "loss_seconds": 0
+    },
+    "config": {
+      "tag_id": 0,
+      "takeoff_m": 3,
+      "max_age_s": 0.2,
+      "dwell_s": 0.5,
+      "acquire_s": 5,
+      "recover_s": 2,
+      "mission_s": 90,
+      "align_m": 0.08,
+      "max_speed": 0.6,
+      "gain": 1.2,
+      "descent_speed": 0.3,
+      "handoff_m": 0.55
+    },
+    "seed": null,
+    "namespace": "padlock_17288436",
+    "fault": "missing",
+    "software_rendering": true,
+    "gazebo": "8.16.0",
+    "models": "e05f4312d3f28aa621157610584a4870406cb6d3",
+    "messages": "392e831c1f659429ca83902e66820d7094591410",
+    "agent": "73622810d984349b80bbac0ef55fc0b694d62222",
+    "px4": "6ea3539157ca358c70a515878b77077af7d4611d",
+    "revision": "5a041ac9ea61098b1fe2f9e5e1f065143d74d0d0"
+  },
+  "assessment": {
+    "controller": "feedback",
+    "scenario": "nominal_01",
+    "group": "nominal",
+    "outcome": "COMPLETE",
+    "reason": "",
+    "passed": true,
+    "landing_success": true,
+    "confirmed": true,
+    "touchdown_error_m": 0.013526973377368266,
+    "duration_s": 30.004,
+    "valid_ticks": 242,
+    "guided_ticks": 242,
+    "invalid_descent_ticks": 0,
+    "injected_ticks": 0,
+    "recovery_seen": false
+  },
+  "outcome": {
+    "outcome": "COMPLETE",
+    "reason": "",
+    "confirmed": true,
+    "disarmed_confirmation": true
+  },
+  "timing": {
+    "missing_inputs": [],
+    "host": {
+      "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+      "machine": "x86_64",
+      "cpu": "Intel(R) Xeon(R) 6973P-C",
+      "logical_cpus": 4,
+      "software_rendering": true,
+      "python": "3.12.3",
+      "numpy": "1.26.4",
+      "opencv": "4.6.0",
+      "opencv_threads": 1,
+      "timer": "clock_gettime(CLOCK_MONOTONIC)",
+      "timer_resolution_s": 1e-9
+    },
+    "probe_floor": {
+      "clock": "wall",
+      "n": 1000,
+      "missing_or_invalid": 0,
+      "p50_ms": 0.000107,
+      "p95_ms": 0.000125,
+      "p99_ms": 0.000137
+    },
+    "ticks": 578,
+    "guided_ticks": 242,
+    "saved_frames": 301,
+    "metrics": {
+      "detection": {
+        "clock": "wall",
+        "n": 229,
+        "missing_or_invalid": 0,
+        "p50_ms": 3.311688,
+        "p95_ms": 5.0530738,
+        "p99_ms": 14.96098668
+      },
+      "supervisor": {
+        "clock": "wall",
+        "n": 578,
+        "missing_or_invalid": 0,
+        "p50_ms": 0.015484000000000001,
+        "p95_ms": 0.023315449999999995,
+        "p99_ms": 0.04850834000000007
+      },
+      "update_wall": {
+        "clock": "wall",
+        "n": 577,
+        "missing_or_invalid": 0,
+        "p50_ms": 86.66485099999477,
+        "p95_ms": 88.06990400003087,
+        "p99_ms": 96.92910443999723
+      },
+      "update_sim": {
+        "clock": "sim",
+        "n": 577,
+        "missing_or_invalid": 0,
+        "p50_ms": 51.9999999999996,
+        "p95_ms": 52.000000000003155,
+        "p99_ms": 52.00000000000401
+      },
+      "frame_delivery": {
+        "clock": "wall",
+        "n": 610,
+        "missing_or_invalid": 0,
+        "p50_ms": 83.92722999998625,
+        "p95_ms": 164.50402239998422,
+        "p99_ms": 173.81263043002397
+      },
+      "frame_source": {
+        "clock": "sim",
+        "n": 610,
+        "missing_or_invalid": 0,
+        "p50_ms": 51.9999999999996,
+        "p95_ms": 99.99999999999787,
+        "p99_ms": 100.00000000000142
+      },
+      "observation_age": {
+        "clock": "sim",
+        "n": 242,
+        "missing_or_invalid": 0,
+        "p50_ms": 56.00000000000094,
+        "p95_ms": 83.79999999999615,
+        "p99_ms": 126.35999999999748
+      },
+      "saved_frame_spacing": {
+        "clock": "sim",
+        "n": 300,
+        "missing_or_invalid": 0,
+        "p50_ms": 100.00000000000009,
+        "p95_ms": 148.20000000000132,
+        "p99_ms": 199.9999999999993
+      },
+      "saved_frame_age": {
+        "clock": "sim",
+        "n": 301,
+        "missing_or_invalid": 0,
+        "p50_ms": 51.9999999999996,
+        "p95_ms": 76.00000000000051,
+        "p99_ms": 80.00000000000007
+      }
+    },
+    "unavailable": [],
+    "source": "sitl",
+    "attempt": "results/sitl/20261228T205904.100438Z/nominal_01"
+  }
+}
