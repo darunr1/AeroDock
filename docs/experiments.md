@@ -26,6 +26,8 @@ The synthetic plant integrates velocity exactly every 50 ms. With a level camera
 
 The faster gain reduced median nominal duration by 1.80 s. Both settings met the same offline pass conditions. Feedback had 0 positive down commands across 103 invalid guided ticks. The slower setting also had 0/103. Its higher fault-case availability reflects more valid ticks over longer missions. The table counts valid guidance ticks, including fresh repeated samples when applicable. Durations include aborted attempts through termination. Offline compute time covers each tick's optional rendering and detection plus supervision, excluding CSV writes and dynamics. It is machine-specific.
 
+The [seeded stress test](robustness.md) varies pose noise, frame loss and update intervals in a separate 100-case campaign.
+
 ## Failure analysis
 
 * In both timeout trials, the 3 s interruption exceeded the 2 s recovery budget. The faster controller entered recovery at 6.80 s and aborted at 8.80 s. The baseline aborted at 10.40 s. Both had zero requested descent during loss. Neither trial supplies a touchdown error. The remaining four interruptions per setting reacquired, repeated alignment and finished.

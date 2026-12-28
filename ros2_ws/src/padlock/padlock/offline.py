@@ -62,6 +62,14 @@ def render(camera, north, east, altitude, tag_id=0):
     return frame
 
 
+def advance(n, e, height, cmd, dt):
+    """Perfect velocity tracking, with a separate mock touchdown after handoff."""
+    n += cmd.north * dt
+    e += cmd.east * dt
+    height = max(0, height - (0.25 if cmd.phase == Phase.LAND else cmd.down) * dt)
+    return n, e, height
+
+
 def run_trial(case, directory, config=Config(), *, instrument=False):
     camera = Camera()
     mission = Mission(config)
@@ -133,12 +141,7 @@ def run_trial(case, directory, config=Config(), *, instrument=False):
             )
             if cmd.phase in (Phase.ABORT, Phase.COMPLETE):
                 break
-            # Perfect velocity tracking. LAND delegates to a separate mock touchdown.
-            n += cmd.north * dt
-            e += cmd.east * dt
-            height = max(
-                0, height - (0.25 if cmd.phase == Phase.LAND else cmd.down) * dt
-            )
+            n, e, height = advance(n, e, height, cmd, dt)
     success = cmd.phase == Phase.COMPLETE and hypot(n, e) <= 0.25
     expected_abort = case.loss_seconds >= mission.cfg.recover_s
     passed = cmd.phase == Phase.ABORT if expected_abort else success

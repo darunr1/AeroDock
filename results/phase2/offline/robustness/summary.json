@@ -1,0 +1,45 @@
+{
+  "model": "offline image loop with synthetic post-detection noise",
+  "first_seed": 20261228,
+  "period_ms": 50,
+  "radius_m": 0.25,
+  "controller": {
+    "tag_id": 0,
+    "takeoff_m": 3.0,
+    "max_age_s": 0.2,
+    "dwell_s": 0.5,
+    "acquire_s": 5.0,
+    "recover_s": 2.0,
+    "mission_s": 90.0,
+    "align_m": 0.08,
+    "max_speed": 0.6,
+    "gain": 1.2,
+    "descent_speed": 0.3,
+    "handoff_m": 0.55
+  },
+  "camera": {
+    "width": 640,
+    "height": 480,
+    "focal_px": 320.0
+  },
+  "opencv": "4.10.0",
+  "numpy": "1.26.4",
+  "cases": 100,
+  "successes": 85,
+  "aborts": 15,
+  "failure_categories": {
+    "mission_timeout": 15
+  },
+  "success_fraction_ci95": [
+    0.767164,
+    0.90694
+  ],
+  "abort_fraction_ci95": [
+    0.09306,
+    0.232836
+  ],
+  "guided_ticks": 84364,
+  "dropped_frames": 11844,
+  "invalid_ticks": 11844,
+  "invalid_descent_ticks": 0
+}
