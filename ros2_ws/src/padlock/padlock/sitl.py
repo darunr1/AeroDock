@@ -28,7 +28,7 @@ from .check_streams import stamp_ns
 from .flight import Flight, GroundCheck, State, inject
 from .mission import Config, Mission, Phase
 from .offline import SCENARIOS
-from .perception import Intrinsics, estimate, rotation
+from .perception import Intrinsics, estimate, prepare_detector, rotation
 from .image_qos import IMAGE_QOS
 from .streams import valid_image, valid_position
 from .startup import host_snapshot, released
@@ -365,7 +365,9 @@ def run(io, case, flight, file, fault, directory, recording=None):
             loss = now
         lost = loss is not None and now - loss < case.loss_seconds
         guided = m.phase in GUIDED
+        observation_start = monotonic()
         obs = io.observe(now) if guided and s.heading_ready else None
+        observation_s = monotonic() - observation_start
         if lost:
             obs = inject(obs, fault)
         valid = m.valid(obs, now)
@@ -375,6 +377,12 @@ def run(io, case, flight, file, fault, directory, recording=None):
         ):
             print(
                 "Wall watchdog:",
+                "phase",
+                m.phase.value,
+                "observation_wall_s",
+                round(observation_s, 4),
+                "sim_delta_s",
+                round(now - last, 4) if last is not None else None,
                 "clock_age_wall_s",
                 round(wall - io.clock_wall, 3),
                 "tick_gap_wall_s",
@@ -390,6 +398,7 @@ def run(io, case, flight, file, fault, directory, recording=None):
             time_s=now - epoch,
             sim_s=now,
             wall_s=wall - start,
+            observation_wall_s=observation_s,
             phase=cmd.phase.value,
             dropout=int(lost),
             guided=int(guided),
@@ -462,6 +471,9 @@ def main():
     args = parser.parse_args()
     cv2.setNumThreads(1)
     base = namespace()
+    before = monotonic()
+    prepare_detector()
+    print("Vision startup self-test seconds", monotonic() - before, flush=True)
     case = next(c for c in SCENARIOS if c.name == args.case)
     flight = Flight(Mission(Config(gain=args.gain)))
     rclpy.init()

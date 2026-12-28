@@ -36,6 +36,8 @@ jobs:
       BATCH: ${{ matrix.batch }}
       LIBGL_ALWAYS_SOFTWARE: "1"
       LP_NUM_THREADS: "2"
+      # Reduce llvmpipe first-use shader compilation on the software runner.
+      GALLIVM_PERF: nopt
       PADLOCK_ISOLATE_CPUS: "1"
       OPENBLAS_NUM_THREADS: "1"
       OMP_NUM_THREADS: "1"
