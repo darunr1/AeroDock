@@ -72,7 +72,10 @@ def test_legacy_attempt_retains_missing_data_and_recorder_subsampling():
     assert metrics["saved_frame_spacing"]["n"] == 56
     assert metrics["saved_frame_age"]["n"] == 57
     assert report["unavailable"] == [
-        "detection", "supervisor", "frame_delivery", "frame_source"
+        "detection",
+        "supervisor",
+        "frame_delivery",
+        "frame_source",
     ]
     json.dumps(report, allow_nan=False)
 

@@ -1,0 +1,92 @@
+{
+  "missing_inputs": [
+    "profile.json"
+  ],
+  "host": null,
+  "probe_floor": null,
+  "ticks": 268,
+  "guided_ticks": 4,
+  "saved_frames": 57,
+  "metrics": {
+    "detection": {
+      "clock": "wall",
+      "n": 0,
+      "missing_or_invalid": 0,
+      "p50_ms": null,
+      "p95_ms": null,
+      "p99_ms": null
+    },
+    "supervisor": {
+      "clock": "wall",
+      "n": 0,
+      "missing_or_invalid": 0,
+      "p50_ms": null,
+      "p95_ms": null,
+      "p99_ms": null
+    },
+    "update_wall": {
+      "clock": "wall",
+      "n": 267,
+      "missing_or_invalid": 0,
+      "p50_ms": 83.66737099993315,
+      "p95_ms": 123.94805619998124,
+      "p99_ms": 128.35614699993585
+    },
+    "update_sim": {
+      "clock": "sim",
+      "n": 267,
+      "missing_or_invalid": 0,
+      "p50_ms": 51.9999999999996,
+      "p95_ms": 52.00000000000138,
+      "p99_ms": 52.000000000003155
+    },
+    "frame_delivery": {
+      "clock": "wall",
+      "n": 0,
+      "missing_or_invalid": 0,
+      "p50_ms": null,
+      "p95_ms": null,
+      "p99_ms": null
+    },
+    "frame_source": {
+      "clock": "sim",
+      "n": 0,
+      "missing_or_invalid": 0,
+      "p50_ms": null,
+      "p95_ms": null,
+      "p99_ms": null
+    },
+    "observation_age": {
+      "clock": "sim",
+      "n": 3,
+      "missing_or_invalid": 1,
+      "p50_ms": 127.99999999999656,
+      "p95_ms": 174.7999999999962,
+      "p99_ms": 178.95999999999617
+    },
+    "saved_frame_spacing": {
+      "clock": "sim",
+      "n": 56,
+      "missing_or_invalid": 0,
+      "p50_ms": 199.9999999999993,
+      "p95_ms": 568.0000000000014,
+      "p99_ms": 968.8000000000025
+    },
+    "saved_frame_age": {
+      "clock": "sim",
+      "n": 57,
+      "missing_or_invalid": 0,
+      "p50_ms": 64.00000000000006,
+      "p95_ms": 96.00000000000009,
+      "p99_ms": 118.8799999999998
+    }
+  },
+  "unavailable": [
+    "detection",
+    "supervisor",
+    "frame_delivery",
+    "frame_source"
+  ],
+  "source": "sitl",
+  "attempt": "results/phase2/sitl/attempts/51843125751/nominal_01"
+}

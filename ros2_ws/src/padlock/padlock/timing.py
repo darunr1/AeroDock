@@ -179,9 +179,13 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--attempt", type=Path, help="SITL directory containing ticks.csv")
+    source.add_argument(
+        "--attempt", type=Path, help="SITL directory containing ticks.csv"
+    )
     source.add_argument("--offline", choices=[c.name for c in SCENARIOS])
-    parser.add_argument("--output", required=True, type=Path, help="New output directory")
+    parser.add_argument(
+        "--output", required=True, type=Path, help="New output directory"
+    )
     args = parser.parse_args()
     if args.attempt is not None:
         try:
