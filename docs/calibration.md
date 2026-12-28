@@ -1,5 +1,7 @@
 # Stationary camera investigation
 
+The [saved-frame regression](perception-regression.md) indexes the selected captures and compares their replay on both supported OpenCV APIs.
+
 ## Verified on Gazebo Harmonic
 
 | Camera | Advancing poses within limits | Max horizontal residual | Max absolute depth residual |
