@@ -6,6 +6,8 @@ AeroDock was previously called PadLock. The Python and ROS 2 packages still use 
 
 **Verified in Gazebo** · PX4 and camera streams passed the ROS readiness check. All 30 [1280 × 960 stationary calibration frames](docs/calibration.md) passed at three known offsets. Maximum horizontal pose error was 0.00421 m. The landing and fault benchmarks in the next section use a separate offline simulator. Physical flight and hardware tests are outside this project.
 
+Run `python scripts/view_results.py` to [inspect the recorded campaigns](docs/viewer.md) locally with Python 3.12. Select any trial to compare its ground track, state changes and observation validity.
+
 ## Measured offline results
 
 | Controller | Nominal landings | Fault checks | Landings during fault cases | Median nominal time |
