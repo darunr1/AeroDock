@@ -28,6 +28,14 @@ def check_link(source, href):
         if not (WORKFLOWS / url.path.split("/")[-1]).is_file():
             return "unknown workflow"
         return None
+    # Release notes also render on GitHub Releases, outside the source tree.
+    # Resolve versioned repository links locally before the new tag exists.
+    if url.netloc == "github.com" and (
+        match := re.fullmatch(
+            r"/darunr1/AeroDock/(?:blob|tree)/v[0-9]+\.[0-9]+\.[0-9]+/(.+)", url.path
+        )
+    ):
+        url = url._replace(scheme="", netloc="", path="/" + match[1])
     if url.scheme or url.netloc:
         return None  # Run records, artifacts and upstream services can expire or be offline.
 

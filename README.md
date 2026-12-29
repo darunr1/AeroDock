@@ -1,6 +1,6 @@
 # AeroDock
 
-A simulated quadrotor uses an AprilTag to align over a stationary pad. When the observation expires, the supervisor stops requesting descent. A landing request and a confirmed touchdown are separate events.
+AeroDock uses a downward camera and an AprilTag to land a simulated quadrotor on a stationary pad. When the observation expires, the ROS 2 supervisor stops requesting descent. PX4 handles the final landing. The evaluator waits for a fresh landed signal and disarm before crediting a touchdown.
 
 [![Paused simulation showing the masked observation, zero requested descent and recorded track](docs/media/demo-preview.png)](docs/media/aerodock-demo.mp4?raw=true)
 
@@ -8,11 +8,23 @@ A simulated quadrotor uses an AprilTag to align over a stationary pad. When the 
 
 At 0:46 the tag is still visible, but the supervisor has received no observation. It requested zero descent for all 29 masked ticks. Both clips are diagnostics outside the scored campaign.
 
-AeroDock was previously called PadLock. The Python and ROS 2 packages still use `padlock`, as do the ROS topic names.
+Run `python scripts/view_results.py` to [explore the recorded trials](docs/viewer.md) with Python 3.12. The viewer needs no simulator or third-party packages.
 
-**Verified in Gazebo** · PX4 and camera streams passed the ROS readiness check. All 30 [1280 × 960 stationary calibration frames](docs/calibration.md) passed at three known offsets. Maximum horizontal pose error was 0.00421 m. The landing and fault benchmarks in the next section use a separate offline simulator. Physical flight and hardware tests are outside this project.
+[Release notes](docs/releases/v0.2.0.md) · [Portfolio overview](docs/portfolio.md) · [Architecture](docs/architecture.md) · [CI](https://github.com/darunr1/AeroDock/actions/workflows/offline.yml)
 
-Run `python scripts/view_results.py` to [inspect the recorded campaigns](docs/viewer.md) locally with Python 3.12. Select any trial to compare its ground track, state changes and observation validity.
+## Recorded PX4 and Gazebo results
+
+[Campaign 51846729789](docs/nominal-sitl.md) contains 30 scored trials, with the same 15 scenarios for each controller. The primary controller recorded the following results.
+
+| Test | Outcome |
+|---|---|
+| Nominal landings | **10/10** within 0.25 m. All 10 had measured touchdowns. Median horizontal error was 0.01275 m, RMSE 0.01631 m and maximum 0.03127 m. |
+| Interruptions | **5/5** checks passed. Four trials completed successfully. The three-second interruption produced the expected abort and a confirmed fallback landing. |
+| Invalid guidance | **0/112** invalid guidance ticks requested positive descent, across 3,530 guided ticks. |
+
+[All scored trials](results/phase2/sitl/campaigns/paired-history-trials.csv) · [Aggregate metrics](results/phase2/sitl/campaigns/paired-history-metrics.csv) · [Complete campaign archive](results/phase2/sitl/attempts/51846729789.zip) · [Calibration](docs/calibration.md)
+
+The [two earlier archived campaigns](docs/flight-log.md) reached 6/10 and 4/10 primary nominal successes. The passing run used Ubuntu 24.04, ROS 2 Jazzy, PX4 v1.16.0 and Gazebo Harmonic 8.16.0 with a 640 × 480 software camera. The evaluator measures position at confirmation, which can lag contact. **A fresh scored campaign on v0.2.0 is pending.** No physical flight or hardware results are claimed.
 
 ## Measured offline results
 
@@ -23,45 +35,44 @@ Run `python scripts/view_results.py` to [inspect the recorded campaigns](docs/vi
 
 The primary controller requested descent on **0 of 103 invalid guidance ticks**. Four interruptions ended in recovery. The three-second interruption exceeded the two-second recovery budget and triggered the expected abort. Median nominal horizontal error was 0.000052 m in the idealized plant. Perfect velocity tracking and a synthetic camera make that residual unsuitable for estimating PX4 or aircraft accuracy.
 
+In a separate [100-case seeded stress test](docs/robustness.md), 85 cases landed within 0.25 m and 15 timed out. The supervisor made no positive descent requests on 11,844 invalid guided ticks. [Perception replay](docs/perception-regression.md) and [timing samples](docs/timing.md) cover different questions and report their own conditions.
+
 ![Measured offline error, trajectories, state timeline and outcomes](results/phase2/offline/performance.png)
 
 [Experiment report](docs/experiments.md) · [All 30 trials](results/phase2/offline/trials.csv) · [Raw logs](results/phase2/offline/ticks.zip) · [Original M0 run](results/phase2/m0/README.md)
 
 ## Reproduce the experiment
 
-For a fresh checkout, run these commands in PowerShell or Bash.
+For a fresh checkout of the portfolio release, use Python 3.12 with an isolated environment. The offline checks need no ROS or Gazebo installation.
 
 ```sh
-git clone --branch main https://github.com/darunr1/AeroDock.git
+git clone --branch v0.2.0 --depth 1 https://github.com/darunr1/AeroDock.git
 cd AeroDock
 ```
 
-From the repository root, use Python 3.12 and an isolated environment. Choose the block for your shell.
+**PowerShell**
 
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-.\scripts\offline.cmd .\.venv\Scripts\python.exe
-$env:PYTHONPATH = "ros2_ws\src\padlock"
-.\.venv\Scripts\python.exe -m padlock.benchmark
+.\.venv\Scripts\python.exe scripts/verify_offline.py
 ```
+
+**Bash**
 
 ```bash
 python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements-dev.txt
-export PYTHONPATH=ros2_ws/src/padlock
-python -m ruff check ros2_ws/src/padlock scripts simulation
-python -m pytest -q -m "not sitl"
-python -m padlock.offline
-python -m padlock.benchmark
+.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python scripts/verify_offline.py
 ```
 
-The original regression writes results/offline and replaces matching files. The paired benchmark creates a new UTC directory with a manifest, trials, metrics, zipped tick records and a performance graph. Use `--output results/my-run` to choose a new directory. [Offline CI](https://github.com/darunr1/AeroDock/actions/workflows/offline.yml) runs these checks separately from SITL.
+The [verifier](scripts/verify_offline.py) runs the main offline checks and writes a new `results/verify-<UTC>` directory. It checks documentation links and lint, runs tests including the 90-slot archive replay, then runs the deterministic regression, paired benchmark, two timing exports and seeded stress cases. It compares the seeded CSV and JSON with the saved references. Host timing varies. [CI](.github/workflows/offline.yml) also runs a separate OpenCV 4.6 calibration job.
 
-Run `python scripts/check_links.py` to check local documentation and workflow links without contacting external services.
+For individual `python -m padlock` commands in the guides, activate the environment and set `PYTHONPATH` to `ros2_ws/src/padlock`. The verifier sets it automatically for its subprocesses. Use `python scripts/check_links.py` for a quick documentation check.
 
 ## How the system works
+
+AeroDock was previously called PadLock. The Python and ROS 2 packages and ROS topic names retain `padlock`.
 
 The detector estimates pad translation from 36h11 ID 0. The supervisor bounds horizontal velocity, requires sustained alignment and handles stale observations. In SITL, the adapter uses PX4 attitude and local height, requests Offboard and hands terminal landing to PX4. An independent recorder supplies Gazebo model poses to post-run analysis only.
 
@@ -79,4 +90,4 @@ python3 scripts/sitl.py nominal_01
 python3 scripts/sitl.py suite
 ```
 
-Review evidence at each gate using the [test plan](docs/validation.md). The [latest archived full SITL campaign](docs/nominal-sitl.md) passed 10/10 primary nominal cases with 10 measurable confirmed touchdowns (median 0.01275 m, RMSE 0.01631 m, max 0.03127 m); all 5 scored fault checks in the same campaign passed. Earlier campaigns missed the nominal gate (6/10 and 4/10); both are retained. These results are from recorded live simulation, not physical flight. The [nominal and recovery videos](docs/demo.md) show separate diagnostic flights outside the scored campaign.
+Review every gate in the [test plan](docs/validation.md). The recorded campaign used the [pinned simulation stack](docs/nominal-sitl.md). Keep failures and diagnostic recordings separate from any new scored suite.

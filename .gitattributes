@@ -5,3 +5,6 @@
 *.mp4 binary
 *.csv text eol=lf
 *.log text eol=lf
+
+# Preserve the original CRLF bytes of the two published SITL ledgers.
+results/phase2/sitl/campaigns/paired-history-*.csv -text !eol
