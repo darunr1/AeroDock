@@ -1,15 +1,43 @@
 # Demonstration and interview guide
 
-After [cloning AeroDock](../README.md#reproduce-the-experiment), play the two H.264 captures in `results/phase2/sitl/` or download them via the links below. Each shows the Gazebo downward camera, the controller's result for the observation, and a north-up track from the independent Gazebo recorder. The ring marks the 25 cm acceptance radius. The log card at the end reports the final state even if the last camera frame arrived before disarm.
+**[Play the 69-second demo](media/aerodock-demo.mp4?raw=true)** or open `docs/media/aerodock-demo.mp4` after cloning. The two full-length source videos are hosted in this repository. If your browser downloads the MP4, play the saved file.
+
+| Demo time | What to check |
+|---|---|
+| 0:00–0:04 | A crop of the nominal camera recording introduces the question. What happens when the supervisor stops receiving a valid tag? |
+| 0:04–0:28 | Watch the first approach. Brief losses interrupt alignment. The controller hands off to PX4 and waits for contact evidence. |
+| 0:28–0:34 | Compare the nominal landing confirmation at 29.952 s with disarm at 31.980 s. |
+| 0:34–0:44.6 | The second run starts from a different offset. An injected 1.5 s loss begins at 18.044 s of mission time. |
+| 0:44.6–0:47.6 | The edit holds one recorded frame for three seconds. The tag remains visible because the injector masks observations after detection. |
+| 0:47.6–1:01 | Guidance returns at 19.552 s. After a fresh alignment dwell the supervisor resumes descent at 20.072 s. |
+| 1:01–1:09 | The second log confirms landing at 30.160 s and disarm at 32.136 s. All 29 masked ticks had a zero down request. |
+
+## Source recordings
+
+Both excerpts use seconds 8–32 of the source videos at normal speed, sampled at 25 fps with repeated frames. The embedded clock shows simulation time. Camera images come from Gazebo. The original PadLock labels, state, velocity and north-up track were added after recording. The edit adds run IDs, explanations, a labeled pause and result cards. The 25 cm ring is the scoring radius. Error uses the independent Gazebo pose at the first confirmed landed tick. The log can continue after the last camera frame.
 
 | Video | What to watch | Source |
 |---|---|---|
 | [Nominal landing](../results/phase2/sitl/nominal_01.mp4?raw=true) | Tag acquisition at 13.68 s, first descent at 18.36 s, AUTO_LAND at 27.77 s, landed at 29.95 s, disarmed at 31.98 s. Horizontal error 1.54 cm. | [Run 51843723339](https://github.com/darunr1/AeroDock/actions/runs/51843723339), 7f1cba3, 20:32:40 UTC, [logs](../results/phase2/sitl/attempts/51843723339.zip) |
 | [Recovery from a 1.5 s dropout](../results/phase2/sitl/descent_long.mp4?raw=true) | At 18.04 s, the visible tag is masked from guidance. Watch the down request go to zero, then renewed alignment. AUTO_LAND at 27.98 s, landed at 30.16 s, disarmed at 32.14 s. Horizontal error 1.43 cm. | [Run 51845597550](https://github.com/darunr1/AeroDock/actions/runs/51845597550), cb6e723, 20:49:35 UTC, [logs](../results/phase2/sitl/attempts/51845597550.zip) |
 
-![Actual onboard frame with masked observation and recorded ground track](../results/phase2/sitl/recovery.png)
+Use the [local viewer](viewer.md) to check the recorded phases and the [trial scorer](../ros2_ws/src/padlock/padlock/benchmark.py) to verify the error. Each archive stores the camera index, ticks, ground truth, outcome and assessment. The two source directories are `20261225T203240.273407Z/nominal_01` and `20261225T204935.627418Z/descent_long` respectively.
+
+## Limits
 
 These are separate validation flights on 2026-12-25, outside the scored suites. The first run subsequently failed its recovery step. Its nominal clip contains momentary detection losses before the small-tag retry was introduced. Both videos predate the extra level-and-stationary ground check. They show a sampled onboard feed at simulation timestamps, with state overlays generated after flight. The aircraft-shaped silhouette on the ground is a shadow. The supervisor receives no Gazebo position.
+
+These diagnostics do not establish a success rate. Use the [complete 30-slot paired campaign](nominal-sitl.md) for that comparison. Observation masking tests the supervisor response. It cannot establish detector performance under physical occlusion, real braking distance, wind tolerance or aircraft readiness.
+
+## Rebuild the edit
+
+On Linux with FFmpeg and ffprobe (verified with 7.1.6), libx264, drawtext and DejaVu Sans installed, choose a new output path.
+
+```sh
+python scripts/build_demo.py results/review-demo.mp4
+```
+
+The [edit script](../scripts/build_demo.py) checks source digests, run revisions, frame-to-tick matching, recorded outcomes and the injected interval. It reads card values from the logs. The [regression tests](../ros2_ws/src/padlock/test/test_demo.py) re-score both trials, check the movie duration and compare the preview and paused camera view with their sources. The compact archives omit raw JPEG sequences. Rebuilding this edit uses the already encoded clips.
 
 ## Record real evidence
 
@@ -24,14 +52,14 @@ To recreate the telemetry overlay from a trial that contains frames, run `python
 
 ## Five-minute walkthrough
 
-| Time | Demonstrate |
+| Time | What to show and say |
 |---|---|
-| 0:00–0:40 | State the simulation-only scope and point to the evidence status. Define horizontal error and why a landing command cannot prove contact. |
-| 0:40–1:30 | Trace the architecture diagram. Explain why the evaluator can see Gazebo world position and the supervisor cannot. Sketch how the downward optical axes rotate into NED. |
-| 1:30–2:30 | Play the nominal clip. Explain the 0.60 m/s cap, 8 cm alignment radius, 0.5 s dwell and 0.55 m handoff. Pause on the log card to distinguish the handoff from landing and disarm. |
-| 2:30–3:30 | Play the recovery clip. Pause at 18.7 s and compare the down request before and after loss. Contrast the timeout log, where a successful fallback still counts as an aborted mission. |
-| 3:30–4:20 | Compare the two gains and their denominators. Show where ideal velocity tracking makes the residuals unrealistically small. Distinguish host compute milliseconds from simulated mission seconds. |
-| 4:20–5:00 | Show a failed integration gate and its diagnostic. Describe the next test, including what would falsify the expected behavior. State clearly which experiments you personally reproduced. |
+| 0:00–0:30 | Open the [architecture](architecture.md). Trace camera → pose → supervisor → PX4. Follow the separate Gazebo pose path to scoring. Only the evaluator sees the vehicle's world position. |
+| 0:30–1:39 | Play the [demo](media/aerodock-demo.mp4?raw=true) without skipping the pause. Point out the difference between a visible tag and a valid observation, then compare AUTO_LAND, confirmation and disarm. |
+| 1:39–2:30 | Open the [viewer](viewer.md) on diagnostic 51845597550. Step one tick back from **Interruption**. The requested down speed changes from 0.30 to 0.00 m/s. Select **Reacquired** and show why the 0.50 s dwell restarts. |
+| 2:30–3:15 | Choose scored run 51846729789 and `feedback / descent_timeout`. The three-second loss exceeds the two-second recovery budget. The supervisor aborts, PX4 completes a fallback landing and the check passes. This contributes to four successful landings across five interruption checks. |
+| 3:15–4:10 | Open the [scored comparison](nominal-sitl.md). Count the ten nominal attempts per controller. Explain why median horizontal error includes all measurable confirmed touchdowns and show the earlier 6/10 and 4/10 primary results. |
+| 4:10–5:00 | Show [one failed preflight estimate](flight-log.md#first-paired-campaign). Discuss the observed drift, the later readiness gate and the need for repeated runs under different host loads. End with the limits of a fixed pad and simulated camera. |
 
 ## Interview questions to rehearse
 
