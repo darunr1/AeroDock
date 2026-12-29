@@ -18,6 +18,9 @@ flowchart LR
     E --> A[Post-run scoring]
     T --> A
     A --> R[Tables and plots]
+    R --> V[Local evidence viewer]
+    T --> V
+    E --> V
 ```
 
 The [offline plant](../ros2_ws/src/padlock/padlock/offline.py) replaces Gazebo, DDS and PX4 with a level camera, perfect velocity tracking and a simulated terminal procedure. It uses the same [mission logic](../ros2_ws/src/padlock/padlock/mission.py). The offline detector uses the original square-size approximation. The [SITL detector](../ros2_ws/src/padlock/padlock/perception.py) solves for translation from calibrated corners. Verify the second path independently.
@@ -42,3 +45,5 @@ The [ROS adapter](../ros2_ws/src/padlock/padlock/sitl.py) checks a local SITL pr
 ## Evidence boundary
 
 [Gazebo truth](../simulation/truth.py) records timestamped ENU model positions in a separate process. Only [post-run analysis](../ros2_ws/src/padlock/padlock/benchmark.py) joins them to mission logs. The launcher checks that the recorder produces data before starting. No world position, initial offset or pad coordinate enters the guidance law. The case definition supplies the fault schedule. Save raw attempts even when a gate fails.
+
+The [local viewer](viewer.md) reads completed archives and published tables. It shares the evaluator's [timestamp join](../ros2_ws/src/padlock/padlock/truth.py) for display, reads saved assessments and has no path back to guidance or PX4. Video links are keyed by the archived attempt and recording digest.

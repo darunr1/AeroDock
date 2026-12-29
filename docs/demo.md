@@ -71,9 +71,4 @@ To recreate the telemetry overlay from a trial that contains frames, run `python
 
 ## Evidence-backed résumé wording
 
-Use only after personally reproducing and understanding the work.
-
-* Integrated a ROS 2 Jazzy AprilTag supervisor with PX4 SITL and Gazebo Harmonic, verifying autonomous takeoff, alignment, descent, AUTO_LAND, touchdown and disarm from recorded telemetry.
-* Tested missing, stale, invalid and wrong-ID observations in simulation and verified PX4's fallback landing after interrupting the DDS agent.
-
-Only quote accuracy alongside the campaign ID, success count, touchdown count and simulation conditions. Omit flight hours, aircraft deployment and hardware claims.
+The [portfolio overview and two résumé drafts](portfolio.md) use measured results from the scored campaign and seeded offline tests. The filmed diagnostics illustrate the sequence of events. They cannot establish the success rate.
