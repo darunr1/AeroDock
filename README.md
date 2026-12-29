@@ -2,6 +2,12 @@
 
 A simulated quadrotor uses an AprilTag to align over a stationary pad. When the observation expires, the supervisor stops requesting descent. A landing request and a confirmed touchdown are separate events.
 
+[![Paused simulation showing the masked observation, zero requested descent and recorded track](docs/media/demo-preview.png)](docs/media/aerodock-demo.mp4?raw=true)
+
+**[Watch the 69-second simulation demo](docs/media/aerodock-demo.mp4?raw=true)** · [Full nominal clip](results/phase2/sitl/nominal_01.mp4?raw=true) · [Full interruption clip](results/phase2/sitl/descent_long.mp4?raw=true) · [Evidence and walkthrough](docs/demo.md)
+
+At 0:46 the tag is still visible, but the supervisor has received no observation. It requested zero descent for all 29 masked ticks. Both clips are diagnostics outside the scored campaign.
+
 AeroDock was previously called PadLock. The Python and ROS 2 packages still use `padlock`, as do the ROS topic names.
 
 **Verified in Gazebo** · PX4 and camera streams passed the ROS readiness check. All 30 [1280 × 960 stationary calibration frames](docs/calibration.md) passed at three known offsets. Maximum horizontal pose error was 0.00421 m. The landing and fault benchmarks in the next section use a separate offline simulator. Physical flight and hardware tests are outside this project.
